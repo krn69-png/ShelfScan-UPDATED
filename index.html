@@ -1,0 +1,1753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShelfScan — Books, Movies & Board Games</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --surface: #ffffff;
+      --surface-alt: #fbfaf7;
+      --text: #1c1b18;
+      --muted: #656158;
+      --border: #e3dfd5;
+      --accent: #b85d19;
+      --accent-hover: #9c4c12;
+      --accent-soft: #fdf1e6;
+      --ink-btn: #1f1e1b;
+      --success: #1f7a4c;
+      --danger: #b92b27;
+      --radius: 14px;
+      --shadow: 0 4px 18px rgba(28, 27, 24, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 16px 64px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-badge {
+      width: 42px;
+      height: 42px;
+      border-radius: 11px;
+      background: var(--accent);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+
+    .header-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .stats {
+      display: flex;
+      gap: 14px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 10px;
+    }
+
+    .stat { text-align: center; }
+    .stat strong { display: block; font-size: 1rem; line-height: 1.1; }
+    .stat span { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
+    .auth-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+
+    .auth-status {
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .auth-status strong { color: var(--text); }
+
+    .auth-forms {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 6px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      padding: 11px 14px;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .tab-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      box-shadow: inset 0 0 0 1px rgba(184, 93, 25, 0.25);
+    }
+
+    .tab-count {
+      background: rgba(28, 27, 24, 0.08);
+      color: inherit;
+      font-size: 0.78rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .panel h2 {
+      margin: 0;
+      font-size: 1.08rem;
+    }
+
+    .sub {
+      margin: 2px 0 0;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .btn-row, .form-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.94rem;
+      font-family: inherit;
+      background: var(--surface-alt);
+      color: var(--text);
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: 2px solid rgba(184, 93, 25, 0.25);
+      border-color: var(--accent);
+      background: #fff;
+    }
+
+    button {
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--ink-btn);
+      color: #fff;
+      transition: background 0.15s ease, opacity 0.15s ease;
+    }
+
+    button:hover:not(:disabled) { opacity: 0.92; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    button.primary { background: var(--accent); color: #fff; }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+
+    button.secondary {
+      background: var(--surface-alt);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    button.danger {
+      background: #fff5f5;
+      color: var(--danger);
+      border-color: #f3c6c5;
+    }
+
+    button.small { padding: 6px 10px; font-size: 0.8rem; border-radius: 8px; }
+
+    .collection-strip {
+      background: var(--accent-soft);
+      border: 1px solid rgba(184, 93, 25, 0.2);
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin: 12px 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .collection-strip label {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: #7c3c0d;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 220px;
+    }
+
+    .collection-strip select {
+      max-width: 270px;
+      background: #fff;
+    }
+
+    .shelf-tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 14px;
+    }
+
+    .shelf-pill {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 7px 13px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .shelf-pill.active {
+      background: var(--ink-btn);
+      color: #fff;
+      border-color: var(--ink-btn);
+    }
+
+    .toolbar {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 680px) {
+      .toolbar { grid-template-columns: 1fr; }
+    }
+
+    #reader-wrap {
+      display: none;
+      margin-top: 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      background: var(--surface-alt);
+    }
+
+    #reader { width: 100%; max-width: 440px; margin: 0 auto; }
+
+    .status-msg {
+      margin-top: 10px;
+      font-size: 0.88rem;
+      min-height: 20px;
+    }
+
+    .status-msg.ok { color: var(--success); font-weight: 600; }
+    .status-msg.err { color: var(--danger); font-weight: 600; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .card-top {
+      display: flex;
+      gap: 12px;
+    }
+
+    .cover {
+      width: 68px;
+      height: 96px;
+      border-radius: 8px;
+      object-fit: cover;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      font-size: 1.5rem;
+      color: var(--muted);
+    }
+
+    .card-title { margin: 0; font-size: 1rem; line-height: 1.3; }
+    .card-sub { margin: 3px 0 0; font-size: 0.85rem; color: var(--muted); }
+    .card-meta { margin: 6px 0 0; font-size: 0.78rem; color: var(--muted); }
+
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .tag {
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .card-notes {
+      font-size: 0.84rem;
+      color: var(--text);
+      background: var(--surface-alt);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin: 0;
+    }
+
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+
+    .empty {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(20, 19, 17, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      max-width: 520px;
+      width: 100%;
+      padding: 20px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.2);
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    .modal h3 { margin: 0 0 12px; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 0.84rem; font-weight: 600; margin-bottom: 4px; }
+
+    .check-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 8px;
+    }
+
+    .check-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.86rem;
+      background: var(--surface-alt);
+    }
+
+    .check-item input { width: auto; margin: 0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="brand-badge">S</div>
+        <div>
+          <h1>ShelfScan</h1>
+          <p>Personal Books, Movies &amp; Board Games with Cloud Accounts</p>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <div class="stats" id="stats-box"></div>
+        <button class="secondary small" id="btn-export-csv" type="button">CSV</button>
+        <button class="secondary small" id="btn-backup" type="button">Backup</button>
+        <button class="secondary small" id="btn-restore" type="button">Restore</button>
+        <input type="file" id="restore-file" accept=".json,application/json" hidden />
+      </div>
+    </header>
+
+    <section class="auth-bar" aria-label="Account and Cloud Sync">
+      <div class="auth-status" id="auth-status">
+        <strong>Local Mode:</strong> Sign in or create an account to sync across devices.
+      </div>
+      <div class="auth-forms" id="auth-controls">
+        <input type="email" id="auth-email" placeholder="Email address" style="width: 195px;" />
+        <input type="password" id="auth-password" placeholder="Password (6+ chars)" style="width: 165px;" />
+        <button class="primary small" id="btn-signin" type="button">Sign In</button>
+        <button class="secondary small" id="btn-signup" type="button">Create Account</button>
+        <button class="secondary small" id="btn-signout" type="button" style="display: none;">Log Out</button>
+      </div>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-media="books" type="button">
+        <span>Books</span>
+        <span class="tab-count" id="count-books">0</span>
+      </button>
+      <button class="tab-btn" data-media="movies" type="button">
+        <span>Movies</span>
+        <span class="tab-count" id="count-movies">0</span>
+      </button>
+      <button class="tab-btn" data-media="games" type="button">
+        <span>Board Games</span>
+        <span class="tab-count" id="count-games">0</span>
+      </button>
+    </nav>
+
+    <section class="panel" id="add-panel"></section>
+
+    <div class="shelf-tabs" id="shelf-tabs"></div>
+
+    <div class="toolbar">
+      <input type="search" id="search-input" placeholder="Search title, author/creator, notes, or ISBN..." />
+      <select id="status-filter"></select>
+      <select id="sort-select">
+        <option value="recent">Recently Added</option>
+        <option value="title">Title (A–Z)</option>
+        <option value="year">Year (Newest)</option>
+      </select>
+    </div>
+
+    <div id="catalog-grid" class="grid"></div>
+  </div>
+
+  <!-- Edit / Collections Modal -->
+  <div class="modal-backdrop" id="edit-modal">
+    <div class="modal">
+      <h3 id="edit-modal-title">Edit Item</h3>
+      <div id="edit-fields"></div>
+      <div class="field">
+        <label>Collections</label>
+        <div class="check-list" id="edit-collections-list"></div>
+      </div>
+      <div class="field">
+        <label for="edit-notes">Notes</label>
+        <textarea id="edit-notes" rows="3" placeholder="Personal notes, edition details, or reminders..."></textarea>
+      </div>
+      <div class="btn-row" style="justify-content: flex-end;">
+        <button class="secondary" id="btn-cancel-edit" type="button">Cancel</button>
+        <button class="primary" id="btn-save-edit" type="button">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manage Collections Modal -->
+  <div class="modal-backdrop" id="collections-modal">
+    <div class="modal">
+      <h3 id="collections-modal-title">Manage Collections</h3>
+      <div class="field">
+        <label for="new-collection-name">New Collection Name</label>
+        <div class="btn-row">
+          <input type="text" id="new-collection-name" placeholder="e.g. Sci-Fi, Family Night, Cooking" style="flex: 1;" />
+          <button class="primary" id="btn-add-collection" type="button">Add</button>
+        </div>
+      </div>
+      <div id="collections-list" class="field"></div>
+      <div class="btn-row" style="justify-content: flex-end;">
+        <button class="secondary" id="btn-close-collections" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_CONFIG = {
+      url: "https://imxjpyexlffjhfvtvxjx.supabase.co",
+      publishableKey: "sb_publishable_jp6gGINRjLQUJoxetZ8ofQ_irEm30YW"
+    };
+
+    const STORAGE_KEY = "shelfscan_v2_data";
+
+    const DEFAULT_DATA = {
+      books: [],
+      movies: [],
+      games: [],
+      collections: {
+        books: [
+          "Infant & Toddler",
+          "Teen & YA",
+          "War & Military History",
+          "Cookbooks & Food",
+          "Fiction & Literature",
+          "Non-Fiction & Tech"
+        ],
+        movies: [
+          "Action & War",
+          "Family & Kids",
+          "Sci-Fi & Fantasy",
+          "Comedy",
+          "Classics & Drama",
+          "Documentary"
+        ],
+        games: [
+          "Strategy",
+          "Party & Family",
+          "Kids Games",
+          "Co-op",
+          "Card & Dice"
+        ]
+      }
+    };
+
+    let state = loadLocalState();
+    let activeMedia = "books";
+    let activeShelf = "ALL";
+    let scanTargetCollection = "AUTO";
+    let html5QrCode = null;
+    let isScanning = false;
+    let lastScannedCode = "";
+    let lastScanTime = 0;
+    let editingId = null;
+    let currentUser = null;
+    let supabaseClient = null;
+    let syncTimer = null;
+
+    if (window.supabase && SUPABASE_CONFIG.url && SUPABASE_CONFIG.publishableKey) {
+      supabaseClient = window.supabase.createClient(
+        SUPABASE_CONFIG.url,
+        SUPABASE_CONFIG.publishableKey
+      );
+    }
+
+    function loadLocalState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(DEFAULT_DATA);
+        const parsed = JSON.parse(raw);
+        return {
+          books: Array.isArray(parsed.books) ? parsed.books : [],
+          movies: Array.isArray(parsed.movies) ? parsed.movies : [],
+          games: Array.isArray(parsed.games) ? parsed.games : [],
+          collections: {
+            books: Array.isArray(parsed.collections?.books) ? parsed.collections.books : [...DEFAULT_DATA.collections.books],
+            movies: Array.isArray(parsed.collections?.movies) ? parsed.collections.movies : [...DEFAULT_DATA.collections.movies],
+            games: Array.isArray(parsed.collections?.games) ? parsed.collections.games : [...DEFAULT_DATA.collections.games]
+          }
+        };
+      } catch {
+        return structuredClone(DEFAULT_DATA);
+      }
+    }
+
+    function saveLocalState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function queueCloudSync() {
+      if (!supabaseClient || !currentUser) return;
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(async () => {
+        const payload = {
+          user_id: currentUser.id,
+          catalog: state,
+          updated_at: new Date().toISOString()
+        };
+        const { error } = await supabaseClient
+          .from("user_catalogs")
+          .upsert(payload, { onConflict: "user_id" });
+        if (error) {
+          setStatus("Cloud sync warning: " + error.message, "err");
+        }
+      }, 450);
+    }
+
+    function persistAndRender() {
+      saveLocalState();
+      queueCloudSync();
+      renderAll();
+    }
+
+    async function loadUserCatalogFromCloud(user) {
+      if (!supabaseClient || !user) return;
+      const { data, error } = await supabaseClient
+        .from("user_catalogs")
+        .select("catalog")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      if (error) {
+        setStatus("Could not load cloud catalog: " + error.message, "err");
+        return;
+      }
+
+      if (data && data.catalog && typeof data.catalog === "object") {
+        state = {
+          books: Array.isArray(data.catalog.books) ? data.catalog.books : [],
+          movies: Array.isArray(data.catalog.movies) ? data.catalog.movies : [],
+          games: Array.isArray(data.catalog.games) ? data.catalog.games : [],
+          collections: {
+            books: Array.isArray(data.catalog.collections?.books) ? data.catalog.collections.books : [...DEFAULT_DATA.collections.books],
+            movies: Array.isArray(data.catalog.collections?.movies) ? data.catalog.collections.movies : [...DEFAULT_DATA.collections.movies],
+            games: Array.isArray(data.catalog.collections?.games) ? data.catalog.collections.games : [...DEFAULT_DATA.collections.games]
+          }
+        };
+        saveLocalState();
+        renderAll();
+        setStatus("Synced catalog from your account.", "ok");
+      } else {
+        queueCloudSync();
+      }
+    }
+
+    function setStatus(msg, type = "") {
+      const el = document.getElementById("status-msg");
+      if (!el) return;
+      el.textContent = msg;
+      el.className = "status-msg " + type;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    function autoDetectBookCollections(book) {
+      const text = `${(book.categories || []).join(" ")} ${book.title || ""} ${book.description || ""}`.toLowerCase();
+      const matched = [];
+      const available = state.collections.books;
+
+      const rules = [
+        { name: "Infant & Toddler", words: ["infant", "toddler", "board book", "picture book", "baby", "preschool", "early reader"] },
+        { name: "Teen & YA", words: ["young adult", "juvenile", "teen", "coming of age"] },
+        { name: "War & Military History", words: ["war", "military", "wwii", "world war", "battle", "combat", "history"] },
+        { name: "Cookbooks & Food", words: ["cook", "cooking", "recipe", "baking", "cuisine", "food", "kitchen"] },
+        { name: "Non-Fiction & Tech", words: ["engineering", "science", "technology", "programming", "mathematics", "biography", "reference"] },
+        { name: "Fiction & Literature", words: ["fiction", "novel", "fantasy", "mystery", "thriller", "romance", "literary"] }
+      ];
+
+      for (const rule of rules) {
+        if (available.includes(rule.name) && rule.words.some((w) => text.includes(w))) {
+          matched.push(rule.name);
+        }
+      }
+      return matched;
+    }
+
+    async function fetchBookByIsbn(rawIsbn) {
+      const clean = rawIsbn.replace(/[^0-9Xx]/g, "").toUpperCase();
+      if (clean.length !== 10 && clean.length !== 13) {
+        throw new Error("Please enter or scan a valid 10- or 13-digit ISBN.");
+      }
+
+      try {
+        const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(clean)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.totalItems > 0 && data.items[0].volumeInfo) {
+            const info = data.items[0].volumeInfo;
+            const thumb = info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || "";
+            return {
+              isbn: clean,
+              title: info.title || "Untitled Book",
+              authors: Array.isArray(info.authors) ? info.authors.join(", ") : "Unknown Author",
+              year: (info.publishedDate || "").slice(0, 4),
+              pages: Number(info.pageCount) || 0,
+              cover: thumb.replace(/^http:\/\//i, "https://"),
+              categories: Array.isArray(info.categories) ? info.categories : [],
+              description: info.description || ""
+            };
+          }
+        }
+      } catch {}
+
+      const olRes = await fetch(`https://openlibrary.org/isbn/${encodeURIComponent(clean)}.json`);
+      if (olRes.ok) {
+        const ol = await olRes.json();
+        return {
+          isbn: clean,
+          title: ol.title || "Untitled Book",
+          authors: "See Open Library record",
+          year: (ol.publish_date || "").match(/\d{4}/)?.[0] || "",
+          pages: Number(ol.number_of_pages) || 0,
+          cover: `https://covers.openlibrary.org/b/isbn/${encodeURIComponent(clean)}-M.jpg`,
+          categories: Array.isArray(ol.subjects) ? ol.subjects.slice(0, 5) : [],
+          description: typeof ol.description === "string" ? ol.description : (ol.description?.value || "")
+        };
+      }
+
+      throw new Error(`No book metadata found for ISBN ${clean}.`);
+    }
+
+    async function addBookFromIsbn(isbnInput) {
+      setStatus("Looking up book details...", "");
+      try {
+        const meta = await fetchBookByIsbn(isbnInput);
+        const existingIdx = state.books.findIndex((b) => b.isbn === meta.isbn);
+        const chosenCollections =
+          scanTargetCollection === "AUTO"
+            ? autoDetectBookCollections(meta)
+            : scanTargetCollection === "NONE"
+            ? []
+            : [scanTargetCollection];
+
+        if (existingIdx >= 0) {
+          const mergedCols = Array.from(new Set([...(state.books[existingIdx].collections || []), ...chosenCollections]));
+          state.books[existingIdx].collections = mergedCols;
+          persistAndRender();
+          setStatus(`"${meta.title}" is already in your catalog — updated collections.`, "ok");
+          return;
+        }
+
+        const newBook = {
+          id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+          isbn: meta.isbn,
+          title: meta.title,
+          authors: meta.authors,
+          year: meta.year,
+          pages: meta.pages,
+          cover: meta.cover,
+          status: "Unread",
+          collections: chosenCollections,
+          notes: "",
+          createdAt: Date.now()
+        };
+
+        state.books.unshift(newBook);
+        persistAndRender();
+        setStatus(`Added "${newBook.title}" (${newBook.isbn}).`, "ok");
+      } catch (err) {
+        setStatus(err.message || "Could not add book.", "err");
+      }
+    }
+
+    async function startCameraScanner() {
+      if (isScanning) return;
+      const wrap = document.getElementById("reader-wrap");
+      wrap.style.display = "block";
+      setStatus("Starting rear camera...", "");
+
+      if (!html5QrCode) {
+        html5QrCode = new Html5Qrcode("reader");
+      }
+
+      try {
+        await html5QrCode.start(
+          { facingMode: "environment" },
+          {
+            fps: 10,
+            qrbox: { width: 260, height: 140 },
+            formatsToSupport: [
+              Html5QrcodeSupportedFormats.EAN_13,
+              Html5QrcodeSupportedFormats.EAN_8,
+              Html5QrcodeSupportedFormats.UPC_A,
+              Html5QrcodeSupportedFormats.UPC_E,
+              Html5QrcodeSupportedFormats.CODE_128
+            ]
+          },
+          (decodedText) => {
+            const now = Date.now();
+            if (decodedText === lastScannedCode && now - lastScanTime < 2500) return;
+            lastScannedCode = decodedText;
+            lastScanTime = now;
+            addBookFromIsbn(decodedText);
+          },
+          () => {}
+        );
+
+        isScanning = true;
+        document.getElementById("btn-start-cam").style.display = "none";
+        document.getElementById("btn-stop-cam").style.display = "inline-flex";
+
+        const videoEl = document.querySelector("#reader video");
+        const track = videoEl?.srcObject?.getVideoTracks?.()[0];
+        if (track && typeof track.getCapabilities === "function" && typeof track.applyConstraints === "function") {
+          const caps = track.getCapabilities();
+          const advanced = [];
+          if (Array.isArray(caps.focusMode) && caps.focusMode.includes("continuous")) {
+            advanced.push({ focusMode: "continuous" });
+          }
+          if (caps.zoom && typeof caps.zoom.min === "number" && typeof caps.zoom.max === "number") {
+            const targetZoom = Math.min(caps.zoom.max, Math.max(caps.zoom.min, 1.5));
+            advanced.push({ zoom: targetZoom });
+          }
+          if (advanced.length > 0) {
+            track.applyConstraints({ advanced }).catch(() => {});
+          }
+        }
+
+        setStatus("Camera active — point at the book's barcode.", "ok");
+      } catch (err) {
+        setStatus("Live camera blocked or unavailable. Use 'Scan from Photo' or enter ISBN manually.", "err");
+      }
+    }
+
+    async function stopCameraScanner() {
+      if (!html5QrCode || !isScanning) {
+        document.getElementById("reader-wrap").style.display = "none";
+        return;
+      }
+      try {
+        await html5QrCode.stop();
+      } catch {}
+      isScanning = false;
+      document.getElementById("reader-wrap").style.display = "none";
+      const startBtn = document.getElementById("btn-start-cam");
+      const stopBtn = document.getElementById("btn-stop-cam");
+      if (startBtn) startBtn.style.display = "inline-flex";
+      if (stopBtn) stopBtn.style.display = "none";
+      setStatus("Camera stopped.", "");
+    }
+
+    async function scanBarcodeFromFile(file) {
+      if (!file) return;
+      setStatus("Reading barcode from photo...", "");
+      if (!html5QrCode) {
+        html5QrCode = new Html5Qrcode("reader");
+      }
+      try {
+        const decoded = await html5QrCode.scanFile(file, true);
+        await addBookFromIsbn(decoded);
+      } catch {
+        setStatus("Could not detect a clear barcode in that photo. Try closer or enter ISBN manually.", "err");
+      }
+    }
+
+    function addMovie() {
+      const title = document.getElementById("movie-title").value.trim();
+      if (!title) {
+        setStatus("Please enter a movie title.", "err");
+        return;
+      }
+      const format = document.getElementById("movie-format").value;
+      const year = document.getElementById("movie-year").value.trim();
+      const director = document.getElementById("movie-director").value.trim();
+      const status = document.getElementById("movie-status").value;
+      const col = document.getElementById("movie-collection").value;
+
+      const movie = {
+        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+        title,
+        format,
+        year,
+        director,
+        status,
+        collections: col ? [col] : [],
+        notes: "",
+        createdAt: Date.now()
+      };
+
+      state.movies.unshift(movie);
+      document.getElementById("movie-title").value = "";
+      document.getElementById("movie-year").value = "";
+      document.getElementById("movie-director").value = "";
+      persistAndRender();
+      setStatus(`Added movie "${title}".`, "ok");
+    }
+
+    function addGame() {
+      const title = document.getElementById("game-title").value.trim();
+      if (!title) {
+        setStatus("Please enter a board game name.", "err");
+        return;
+      }
+      const players = document.getElementById("game-players").value.trim();
+      const playtime = document.getElementById("game-playtime").value.trim();
+      const year = document.getElementById("game-year").value.trim();
+      const status = document.getElementById("game-status").value;
+      const col = document.getElementById("game-collection").value;
+
+      const game = {
+        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+        title,
+        players,
+        playtime,
+        year,
+        plays: 0,
+        status,
+        collections: col ? [col] : [],
+        notes: "",
+        createdAt: Date.now()
+      };
+
+      state.games.unshift(game);
+      document.getElementById("game-title").value = "";
+      document.getElementById("game-players").value = "";
+      document.getElementById("game-playtime").value = "";
+      document.getElementById("game-year").value = "";
+      persistAndRender();
+      setStatus(`Added board game "${title}".`, "ok");
+    }
+
+    function renderStats() {
+      const box = document.getElementById("stats-box");
+      if (activeMedia === "books") {
+        const totalPages = state.books.reduce((sum, b) => sum + (Number(b.pages) || 0), 0);
+        const readCount = state.books.filter((b) => b.status === "Read").length;
+        box.innerHTML = `
+          <div class="stat"><strong>${state.books.length}</strong><span>Books</span></div>
+          <div class="stat"><strong>${totalPages.toLocaleString()}</strong><span>Pages</span></div>
+          <div class="stat"><strong>${readCount}</strong><span>Read</span></div>
+        `;
+      } else if (activeMedia === "movies") {
+        const watched = state.movies.filter((m) => m.status === "Watched").length;
+        const formats = new Set(state.movies.map((m) => m.format).filter(Boolean)).size;
+        box.innerHTML = `
+          <div class="stat"><strong>${state.movies.length}</strong><span>Movies</span></div>
+          <div class="stat"><strong>${watched}</strong><span>Watched</span></div>
+          <div class="stat"><strong>${formats}</strong><span>Formats</span></div>
+        `;
+      } else {
+        const totalPlays = state.games.reduce((sum, g) => sum + (Number(g.plays) || 0), 0);
+        const owned = state.games.filter((g) => g.status === "Owned").length;
+        box.innerHTML = `
+          <div class="stat"><strong>${state.games.length}</strong><span>Games</span></div>
+          <div class="stat"><strong>${totalPlays}</strong><span>Plays</span></div>
+          <div class="stat"><strong>${owned}</strong><span>Owned</span></div>
+        `;
+      }
+    }
+
+    function renderAddPanel() {
+      const panel = document.getElementById("add-panel");
+      const cols = state.collections[activeMedia] || [];
+
+      if (activeMedia === "books") {
+        const colOptions = [
+          `<option value="AUTO"${scanTargetCollection === "AUTO" ? " selected" : ""}>Auto-Detect from Book Info</option>`,
+          `<option value="NONE"${scanTargetCollection === "NONE" ? " selected" : ""}>Leave Uncategorized</option>`,
+          ...cols.map((c) => `<option value="${escapeHtml(c)}"${scanTargetCollection === c ? " selected" : ""}>${escapeHtml(c)}</option>`)
+        ].join("");
+
+        panel.innerHTML = `
+          <div class="panel-header">
+            <div>
+              <h2>Add Books to Your Shelf</h2>
+              <p class="sub">Scan a back-cover ISBN barcode with your camera, snap a barcode photo, or enter an ISBN manually.</p>
+            </div>
+            <div class="btn-row">
+              <button class="primary" id="btn-start-cam" type="button">Start Camera</button>
+              <button class="secondary" id="btn-stop-cam" type="button" style="display: none;">Stop Camera</button>
+              <button class="secondary" id="btn-scan-photo" type="button">Scan from Photo</button>
+              <button class="secondary small" id="btn-manage-cols" type="button">+ Collections</button>
+              <input type="file" id="photo-barcode-input" accept="image/*" capture="environment" hidden />
+            </div>
+          </div>
+
+          <div class="collection-strip">
+            <label for="scan-collection-select">
+              <span>Scan into Book Collection:</span>
+              <select id="scan-collection-select">${colOptions}</select>
+            </label>
+          </div>
+
+          <div class="btn-row">
+            <input type="text" id="isbn-input" placeholder="Enter ISBN-10 or ISBN-13 (e.g. 9780735211292)" style="flex: 1; min-width: 220px;" />
+            <button id="btn-add-isbn" type="button">Add Book</button>
+            <button class="secondary" id="btn-sample-isbn" type="button">Try Sample ISBN</button>
+          </div>
+
+          <div id="reader-wrap">
+            <div id="reader"></div>
+          </div>
+          <div id="status-msg" class="status-msg"></div>
+        `;
+
+        document.getElementById("btn-start-cam").addEventListener("click", startCameraScanner);
+        document.getElementById("btn-stop-cam").addEventListener("click", stopCameraScanner);
+        document.getElementById("btn-scan-photo").addEventListener("click", () => {
+          document.getElementById("photo-barcode-input").click();
+        });
+        document.getElementById("photo-barcode-input").addEventListener("change", (e) => {
+          if (e.target.files?.[0]) {
+            scanBarcodeFromFile(e.target.files[0]);
+            e.target.value = "";
+          }
+        });
+        document.getElementById("scan-collection-select").addEventListener("change", (e) => {
+          scanTargetCollection = e.target.value;
+        });
+        document.getElementById("btn-add-isbn").addEventListener("click", () => {
+          addBookFromIsbn(document.getElementById("isbn-input").value);
+        });
+        document.getElementById("isbn-input").addEventListener("keydown", (e) => {
+          if (e.key === "Enter") addBookFromIsbn(e.target.value);
+        });
+        document.getElementById("btn-sample-isbn").addEventListener("click", () => {
+          const samples = ["9780140449136", "9780596517748", "9780735211292"];
+          const pick = samples[Math.floor(Math.random() * samples.length)];
+          document.getElementById("isbn-input").value = pick;
+          addBookFromIsbn(pick);
+        });
+        document.getElementById("btn-manage-cols").addEventListener("click", openCollectionsModal);
+      } else if (activeMedia === "movies") {
+        const colOptions = [
+          `<option value="">No Collection Yet</option>`,
+          ...cols.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
+        ].join("");
+
+        panel.innerHTML = `
+          <div class="panel-header">
+            <div>
+              <h2>Add Movie Manually</h2>
+              <p class="sub">Type a movie title and optional details to organize your movie collections.</p>
+            </div>
+            <button class="secondary small" id="btn-manage-cols" type="button">+ Collections</button>
+          </div>
+          <div class="form-grid">
+            <input type="text" id="movie-title" placeholder="Movie title *" />
+            <input type="text" id="movie-director" placeholder="Director (optional)" />
+            <input type="text" id="movie-year" placeholder="Year (e.g. 2010)" />
+            <select id="movie-format">
+              <option value="Blu-ray">Blu-ray</option>
+              <option value="4K UHD">4K UHD</option>
+              <option value="DVD">DVD</option>
+              <option value="Digital">Digital</option>
+              <option value="VHS">VHS</option>
+            </select>
+            <select id="movie-status">
+              <option value="Unwatched">Unwatched</option>
+              <option value="Watched">Watched</option>
+              <option value="Wishlist">Wishlist</option>
+            </select>
+            <select id="movie-collection">${colOptions}</select>
+          </div>
+          <div class="btn-row" style="margin-top: 12px;">
+            <button class="primary" id="btn-add-movie" type="button">Add Movie</button>
+          </div>
+          <div id="status-msg" class="status-msg"></div>
+        `;
+
+        document.getElementById("btn-add-movie").addEventListener("click", addMovie);
+        document.getElementById("movie-title").addEventListener("keydown", (e) => {
+          if (e.key === "Enter") addMovie();
+        });
+        document.getElementById("btn-manage-cols").addEventListener("click", openCollectionsModal);
+      } else {
+        const colOptions = [
+          `<option value="">No Collection Yet</option>`,
+          ...cols.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
+        ].join("");
+
+        panel.innerHTML = `
+          <div class="panel-header">
+            <div>
+              <h2>Add Board Game Manually</h2>
+              <p class="sub">Type a board game name along with player count, playtime, or collection.</p>
+            </div>
+            <button class="secondary small" id="btn-manage-cols" type="button">+ Collections</button>
+          </div>
+          <div class="form-grid">
+            <input type="text" id="game-title" placeholder="Board game name *" />
+            <input type="text" id="game-players" placeholder="Players (e.g. 2-4)" />
+            <input type="text" id="game-playtime" placeholder="Playtime (e.g. 60 min)" />
+            <input type="text" id="game-year" placeholder="Year (optional)" />
+            <select id="game-status">
+              <option value="Owned">Owned</option>
+              <option value="Played">Played</option>
+              <option value="Wishlist">Wishlist</option>
+            </select>
+            <select id="game-collection">${colOptions}</select>
+          </div>
+          <div class="btn-row" style="margin-top: 12px;">
+            <button class="primary" id="btn-add-game" type="button">Add Board Game</button>
+          </div>
+          <div id="status-msg" class="status-msg"></div>
+        `;
+
+        document.getElementById("btn-add-game").addEventListener("click", addGame);
+        document.getElementById("game-title").addEventListener("keydown", (e) => {
+          if (e.key === "Enter") addGame();
+        });
+        document.getElementById("btn-manage-cols").addEventListener("click", openCollectionsModal);
+      }
+    }
+
+    function renderShelfTabs() {
+      const container = document.getElementById("shelf-tabs");
+      const list = state[activeMedia] || [];
+      const cols = state.collections[activeMedia] || [];
+      const uncatCount = list.filter((item) => !item.collections || item.collections.length === 0).length;
+
+      const pills = [
+        `<button class="shelf-pill${activeShelf === "ALL" ? " active" : ""}" data-shelf="ALL" type="button">All (${list.length})</button>`,
+        ...cols.map((c) => {
+          const cnt = list.filter((item) => (item.collections || []).includes(c)).length;
+          return `<button class="shelf-pill${activeShelf === c ? " active" : ""}" data-shelf="${escapeHtml(c)}" type="button">${escapeHtml(c)} (${cnt})</button>`;
+        }),
+        `<button class="shelf-pill${activeShelf === "UNCATEGORIZED" ? " active" : ""}" data-shelf="UNCATEGORIZED" type="button">Uncategorized (${uncatCount})</button>`
+      ];
+
+      container.innerHTML = pills.join("");
+      container.querySelectorAll(".shelf-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeShelf = btn.dataset.shelf;
+          renderShelfTabs();
+          renderCatalogGrid();
+        });
+      });
+    }
+
+    function renderStatusFilter() {
+      const sel = document.getElementById("status-filter");
+      const current = sel.value;
+      const options =
+        activeMedia === "books"
+          ? ["ALL", "Unread", "Reading", "Read"]
+          : activeMedia === "movies"
+          ? ["ALL", "Unwatched", "Watched", "Wishlist"]
+          : ["ALL", "Owned", "Played", "Wishlist"];
+
+      sel.innerHTML = options
+        .map((opt) => `<option value="${opt}">${opt === "ALL" ? "All Statuses" : opt}</option>`)
+        .join("");
+
+      if (options.includes(current)) {
+        sel.value = current;
+      } else {
+        sel.value = "ALL";
+      }
+    }
+
+    function getFilteredItems() {
+      const query = document.getElementById("search-input").value.trim().toLowerCase();
+      const status = document.getElementById("status-filter").value;
+      const sort = document.getElementById("sort-select").value;
+
+      let items = [...(state[activeMedia] || [])];
+
+      if (activeShelf === "UNCATEGORIZED") {
+        items = items.filter((item) => !item.collections || item.collections.length === 0);
+      } else if (activeShelf !== "ALL") {
+        items = items.filter((item) => (item.collections || []).includes(activeShelf));
+      }
+
+      if (status !== "ALL") {
+        items = items.filter((item) => item.status === status);
+      }
+
+      if (query) {
+        items = items.filter((item) => {
+          const hay = [
+            item.title,
+            item.authors,
+            item.director,
+            item.players,
+            item.isbn,
+            item.notes,
+            ...(item.collections || [])
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+          return hay.includes(query);
+        });
+      }
+
+      if (sort === "title") {
+        items.sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+      } else if (sort === "year") {
+        items.sort((a, b) => (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0));
+      } else {
+        items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      }
+
+      return items;
+    }
+
+    function renderCatalogGrid() {
+      const grid = document.getElementById("catalog-grid");
+      const items = getFilteredItems();
+
+      if (items.length === 0) {
+        grid.innerHTML = `
+          <div class="empty" style="grid-column: 1 / -1;">
+            <strong>No matching ${activeMedia === "games" ? "board games" : activeMedia} found.</strong>
+            <p style="margin: 6px 0 0;">Add items above or switch collection filters.</p>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = items
+        .map((item) => {
+          const tags = [
+            item.status ? `<span class="tag">${escapeHtml(item.status)}</span>` : "",
+            ...(item.collections || []).map((c) => `<span class="tag">${escapeHtml(c)}</span>`)
+          ].join("");
+
+          let visual = `<div class="cover">🎬</div>`;
+          let subtitle = "";
+          let meta = "";
+          let extraBtn = "";
+
+          if (activeMedia === "books") {
+            visual = item.cover
+              ? `<img class="cover" src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.title)}" onerror="this.outerHTML='<div class=\\'cover\\'>📘</div>'" />`
+              : `<div class="cover">📘</div>`;
+            subtitle = escapeHtml(item.authors || "Unknown Author");
+            meta = [
+              item.year ? `Year: ${escapeHtml(item.year)}` : "",
+              item.pages ? `${Number(item.pages)} pp.` : "",
+              item.isbn ? `ISBN: ${escapeHtml(item.isbn)}` : ""
+            ]
+              .filter(Boolean)
+              .join(" · ");
+          } else if (activeMedia === "movies") {
+            visual = `<div class="cover">🎬</div>`;
+            subtitle = item.director ? `Director: ${escapeHtml(item.director)}` : "Movie";
+            meta = [item.format, item.year].filter(Boolean).join(" · ");
+          } else {
+            visual = `<div class="cover">🎲</div>`;
+            subtitle = [
+              item.players ? `${escapeHtml(item.players)} players` : "",
+              item.playtime ? escapeHtml(item.playtime) : ""
+            ]
+              .filter(Boolean)
+              .join(" · ") || "Board Game";
+            meta = [
+              item.year ? `Year: ${escapeHtml(item.year)}` : "",
+              `Plays: ${Number(item.plays) || 0}`
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            extraBtn = `<button class="secondary small" data-play-id="${escapeHtml(item.id)}" type="button">+1 Play</button>`;
+          }
+
+          return `
+            <article class="card">
+              <div class="card-top">
+                ${visual}
+                <div style="min-width: 0; flex: 1;">
+                  <h3 class="card-title">${escapeHtml(item.title)}</h3>
+                  <p class="card-sub">${subtitle}</p>
+                  ${meta ? `<p class="card-meta">${meta}</p>` : ""}
+                  <div class="tags">${tags}</div>
+                </div>
+              </div>
+              ${item.notes ? `<p class="card-notes">${escapeHtml(item.notes)}</p>` : ""}
+              <div class="card-actions">
+                <div class="btn-row">
+                  ${extraBtn}
+                  <button class="secondary small" data-edit-id="${escapeHtml(item.id)}" type="button">Edit / Shelves</button>
+                </div>
+                <button class="danger small" data-del-id="${escapeHtml(item.id)}" type="button">Delete</button>
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+
+      grid.querySelectorAll("[data-edit-id]").forEach((btn) => {
+        btn.addEventListener("click", () => openEditModal(btn.dataset.editId));
+      });
+
+      grid.querySelectorAll("[data-del-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state[activeMedia] = state[activeMedia].filter((x) => x.id !== btn.dataset.delId);
+          persistAndRender();
+        });
+      });
+
+      grid.querySelectorAll("[data-play-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const g = state.games.find((x) => x.id === btn.dataset.playId);
+          if (g) {
+            g.plays = (Number(g.plays) || 0) + 1;
+            persistAndRender();
+          }
+        });
+      });
+    }
+
+    function openEditModal(id) {
+      const item = (state[activeMedia] || []).find((x) => x.id === id);
+      if (!item) return;
+      editingId = id;
+
+      document.getElementById("edit-modal-title").textContent = `Edit: ${item.title}`;
+      document.getElementById("edit-notes").value = item.notes || "";
+
+      const statusOptions =
+        activeMedia === "books"
+          ? ["Unread", "Reading", "Read"]
+          : activeMedia === "movies"
+          ? ["Unwatched", "Watched", "Wishlist"]
+          : ["Owned", "Played", "Wishlist"];
+
+      let fieldsHtml = `
+        <div class="field">
+          <label for="edit-title">Title</label>
+          <input type="text" id="edit-title" value="${escapeHtml(item.title)}" />
+        </div>
+        <div class="field">
+          <label for="edit-status">Status</label>
+          <select id="edit-status">
+            ${statusOptions.map((s) => `<option value="${s}"${item.status === s ? " selected" : ""}>${s}</option>`).join("")}
+          </select>
+        </div>
+      `;
+
+      if (activeMedia === "books") {
+        fieldsHtml += `
+          <div class="field">
+            <label for="edit-authors">Author(s)</label>
+            <input type="text" id="edit-authors" value="${escapeHtml(item.authors || "")}" />
+          </div>
+          <div class="field">
+            <label for="edit-pages">Pages</label>
+            <input type="number" id="edit-pages" value="${Number(item.pages) || 0}" />
+          </div>
+        `;
+      } else if (activeMedia === "movies") {
+        fieldsHtml += `
+          <div class="field">
+            <label for="edit-director">Director</label>
+            <input type="text" id="edit-director" value="${escapeHtml(item.director || "")}" />
+          </div>
+          <div class="field">
+            <label for="edit-format">Format</label>
+            <input type="text" id="edit-format" value="${escapeHtml(item.format || "")}" />
+          </div>
+        `;
+      } else {
+        fieldsHtml += `
+          <div class="field">
+            <label for="edit-players">Players</label>
+            <input type="text" id="edit-players" value="${escapeHtml(item.players || "")}" />
+          </div>
+          <div class="field">
+            <label for="edit-plays">Plays</label>
+            <input type="number" id="edit-plays" value="${Number(item.plays) || 0}" />
+          </div>
+        `;
+      }
+
+      document.getElementById("edit-fields").innerHTML = fieldsHtml;
+
+      const cols = state.collections[activeMedia] || [];
+      const currentCols = item.collections || [];
+      document.getElementById("edit-collections-list").innerHTML = cols.length
+        ? cols
+            .map(
+              (c) => `
+              <label class="check-item">
+                <input type="checkbox" value="${escapeHtml(c)}" ${currentCols.includes(c) ? "checked" : ""} />
+                <span>${escapeHtml(c)}</span>
+              </label>
+            `
+            )
+            .join("")
+        : `<p class="sub">No collections created yet for this tab.</p>`;
+
+      document.getElementById("edit-modal").classList.add("open");
+    }
+
+    function saveEditModal() {
+      const item = (state[activeMedia] || []).find((x) => x.id === editingId);
+      if (!item) return;
+
+      item.title = document.getElementById("edit-title").value.trim() || item.title;
+      item.status = document.getElementById("edit-status").value;
+      item.notes = document.getElementById("edit-notes").value.trim();
+
+      if (activeMedia === "books") {
+        item.authors = document.getElementById("edit-authors").value.trim();
+        item.pages = Number(document.getElementById("edit-pages").value) || 0;
+      } else if (activeMedia === "movies") {
+        item.director = document.getElementById("edit-director").value.trim();
+        item.format = document.getElementById("edit-format").value.trim();
+      } else {
+        item.players = document.getElementById("edit-players").value.trim();
+        item.plays = Number(document.getElementById("edit-plays").value) || 0;
+      }
+
+      item.collections = Array.from(
+        document.querySelectorAll("#edit-collections-list input[type='checkbox']:checked")
+      ).map((cb) => cb.value);
+
+      document.getElementById("edit-modal").classList.remove("open");
+      editingId = null;
+      persistAndRender();
+    }
+
+    function openCollectionsModal() {
+      document.getElementById("collections-modal-title").textContent =
+        `Collections — ${activeMedia === "games" ? "Board Games" : activeMedia[0].toUpperCase() + activeMedia.slice(1)}`;
+      renderCollectionsModalList();
+      document.getElementById("collections-modal").classList.add("open");
+    }
+
+    function renderCollectionsModalList() {
+      const cols = state.collections[activeMedia] || [];
+      const wrap = document.getElementById("collections-list");
+      wrap.innerHTML = cols.length
+        ? cols
+            .map(
+              (c) => `
+              <div class="btn-row" style="justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border);">
+                <span>${escapeHtml(c)}</span>
+                <button class="danger small" data-remove-col="${escapeHtml(c)}" type="button">Remove</button>
+              </div>
+            `
+            )
+            .join("")
+        : `<p class="sub">No collections in this tab yet.</p>`;
+
+      wrap.querySelectorAll("[data-remove-col]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = btn.dataset.removeCol;
+          state.collections[activeMedia] = state.collections[activeMedia].filter((x) => x !== target);
+          state[activeMedia].forEach((item) => {
+            item.collections = (item.collections || []).filter((x) => x !== target);
+          });
+          if (activeShelf === target) activeShelf = "ALL";
+          if (scanTargetCollection === target) scanTargetCollection = "AUTO";
+          persistAndRender();
+          renderCollectionsModalList();
+        });
+      });
+    }
+
+    function exportCsv() {
+      const items = state[activeMedia] || [];
+      const rows = [["Title", "Status", "Collections", "Notes"]];
+      items.forEach((item) => {
+        rows.push([
+          item.title || "",
+          item.status || "",
+          (item.collections || []).join("; "),
+          item.notes || ""
+        ]);
+      });
+      const csv = rows
+        .map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(","))
+        .join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `shelfscan-${activeMedia}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function backupJson() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "shelfscan-backup.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function restoreJson(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || "{}"));
+          state = {
+            books: Array.isArray(parsed.books) ? parsed.books : [],
+            movies: Array.isArray(parsed.movies) ? parsed.movies : [],
+            games: Array.isArray(parsed.games) ? parsed.games : [],
+            collections: {
+              books: Array.isArray(parsed.collections?.books) ? parsed.collections.books : [...DEFAULT_DATA.collections.books],
+              movies: Array.isArray(parsed.collections?.movies) ? parsed.collections.movies : [...DEFAULT_DATA.collections.movies],
+              games: Array.isArray(parsed.collections?.games) ? parsed.collections.games : [...DEFAULT_DATA.collections.games]
+            }
+          };
+          activeShelf = "ALL";
+          persistAndRender();
+          setStatus("Restored catalog from JSON backup.", "ok");
+        } catch {
+          setStatus("Invalid JSON backup file.", "err");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function updateAuthUI(user) {
+      currentUser = user || null;
+      const statusEl = document.getElementById("auth-status");
+      const emailInput = document.getElementById("auth-email");
+      const passInput = document.getElementById("auth-password");
+      const signInBtn = document.getElementById("btn-signin");
+      const signUpBtn = document.getElementById("btn-signup");
+      const signOutBtn = document.getElementById("btn-signout");
+
+      if (currentUser) {
+        statusEl.innerHTML = `<strong>Signed in:</strong> ${escapeHtml(currentUser.email || "Account")} (Cloud sync active)`;
+        emailInput.style.display = "none";
+        passInput.style.display = "none";
+        signInBtn.style.display = "none";
+        signUpBtn.style.display = "none";
+        signOutBtn.style.display = "inline-flex";
+      } else {
+        statusEl.innerHTML = `<strong>Local Mode:</strong> Sign in or create an account to sync across devices.`;
+        emailInput.style.display = "inline-block";
+        passInput.style.display = "inline-block";
+        signInBtn.style.display = "inline-flex";
+        signUpBtn.style.display = "inline-flex";
+        signOutBtn.style.display = "none";
+      }
+    }
+
+    async function initAuth() {
+      updateAuthUI(null);
+      if (!supabaseClient) return;
+
+      const { data } = await supabaseClient.auth.getSession();
+      if (data?.session?.user) {
+        updateAuthUI(data.session.user);
+        await loadUserCatalogFromCloud(data.session.user);
+      }
+
+      supabaseClient.auth.onAuthStateChange(async (_event, session) => {
+        const user = session?.user || null;
+        updateAuthUI(user);
+        if (user) {
+          await loadUserCatalogFromCloud(user);
+        }
+      });
+    }
+
+    function renderAll() {
+      document.getElementById("count-books").textContent = state.books.length;
+      document.getElementById("count-movies").textContent = state.movies.length;
+      document.getElementById("count-games").textContent = state.games.length;
+
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.media === activeMedia);
+      });
+
+      renderStats();
+      renderAddPanel();
+      renderShelfTabs();
+      renderStatusFilter();
+      renderCatalogGrid();
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (activeMedia === "books" && isScanning) {
+          await stopCameraScanner();
+        }
+        activeMedia = btn.dataset.media;
+        activeShelf = "ALL";
+        renderAll();
+      });
+    });
+
+    document.getElementById("search-input").addEventListener("input", renderCatalogGrid);
+    document.getElementById("status-filter").addEventListener("change", renderCatalogGrid);
+    document.getElementById("sort-select").addEventListener("change", renderCatalogGrid);
+
+    document.getElementById("btn-export-csv").addEventListener("click", exportCsv);
+    document.getElementById("btn-backup").addEventListener("click", backupJson);
+    document.getElementById("btn-restore").addEventListener("click", () => {
+      document.getElementById("restore-file").click();
+    });
+    document.getElementById("restore-file").addEventListener("change", (e) => {
+      if (e.target.files?.[0]) {
+        restoreJson(e.target.files[0]);
+        e.target.value = "";
+      }
+    });
+
+    document.getElementById("btn-cancel-edit").addEventListener("click", () => {
+      editingId = null;
+      document.getElementById("edit-modal").classList.remove("open");
+    });
+    document.getElementById("btn-save-edit").addEventListener("click", saveEditModal);
+
+    document.getElementById("btn-close-collections").addEventListener("click", () => {
+      document.getElementById("collections-modal").classList.remove("open");
+    });
+    document.getElementById("btn-add-collection").addEventListener("click", () => {
+      const input = document.getElementById("new-collection-name");
+      const val = input.value.trim();
+      if (!val) return;
+      if (!state.collections[activeMedia].includes(val)) {
+        state.collections[activeMedia].push(val);
+        persistAndRender();
+        renderCollectionsModalList();
+      }
+      input.value = "";
+    });
+
+    document.getElementById("btn-signin").addEventListener("click", async () => {
+      const email = document.getElementById("auth-email").value.trim();
+      const password = document.getElementById("auth-password").value;
+      if (!email || !password) {
+        setStatus("Enter both email and password to sign in.", "err");
+        return;
+      }
+      const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      if (error) {
+        setStatus("Sign-in error: " + error.message, "err");
+      } else {
+        setStatus("Signed in!", "ok");
+      }
+    });
+
+    document.getElementById("btn-signup").addEventListener("click", async () => {
+      const email = document.getElementById("auth-email").value.trim();
+      const password = document.getElementById("auth-password").value;
+      if (!email || password.length < 6) {
+        setStatus("Enter an email and a password of at least 6 characters.", "err");
+        return;
+      }
+      const { data, error } = await supabaseClient.auth.signUp({ email, password });
+      if (error) {
+        setStatus("Sign-up error: " + error.message, "err");
+      } else if (data.session) {
+        setStatus("Account created and signed in!", "ok");
+      } else {
+        setStatus("Account created! Check your email if confirmation is enabled, then sign in.", "ok");
+      }
+    });
+
+    document.getElementById("btn-signout").addEventListener("click", async () => {
+      await supabaseClient.auth.signOut();
+      setStatus("Logged out.", "");
+    });
+
+    renderAll();
+    initAuth();
+  </script>
+</body>
+</html>
