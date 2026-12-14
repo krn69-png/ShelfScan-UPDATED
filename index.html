@@ -657,6 +657,8 @@
     let currentUser = null;
     let supabaseClient = null;
     let syncTimer = null;
+    let isBackfillingPosters = false;
+    let cancelPosterBackfill = false;
 
     if (window.supabase && SUPABASE_CONFIG.url && SUPABASE_CONFIG.publishableKey) {
       supabaseClient = window.supabase.createClient(
@@ -785,7 +787,6 @@
     function normalizeIsbnCandidate(rawInput) {
       const cleaned = String(rawInput || "").replace(/[^0-9Xx]/g, "").toUpperCase();
       if (cleaned.length === 10 || cleaned.length === 13) return cleaned;
-      // Sometimes barcode scanners include a leading 13-digit ISBN followed by a 5-digit price add-on (18 digits total)
       if (cleaned.length > 13) {
         const first13 = cleaned.slice(0, 13);
         if (first13.startsWith("978") || first13.startsWith("979")) {
@@ -1087,25 +1088,100 @@
       }
     }
 
-    function addMovie() {
-      const title = document.getElementById("movie-title").value.trim();
+    function cleanMediaSearchTitle(rawTitle) {
+      return String(rawTitle || "")
+        .replace(/\((?:season\s*)?\d+\)/gi, "")
+        .replace(/\bseason\s*\d+\b/gi, "")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    async function fetchMoviePosterAndMeta(rawTitle, yearHint = "") {
+      const cleanedTitle = cleanMediaSearchTitle(rawTitle) || String(rawTitle || "").trim();
+      if (!cleanedTitle) return { poster: "", year: "", director: "" };
+
+      const term = yearHint ? `${cleanedTitle} ${yearHint}` : cleanedTitle;
+
+      // 1. Try iTunes Search API (covers both feature movies and TV series/seasons)
+      try {
+        const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=all&entity=movie,tvSeason&limit=6`;
+        const res = await fetch(itunesUrl);
+        if (res.ok) {
+          const data = await res.json();
+          const results = Array.isArray(data.results) ? data.results : [];
+          if (results.length > 0) {
+            const lowerTarget = cleanedTitle.toLowerCase();
+            const best =
+              results.find((r) => {
+                const name = (r.trackName || r.collectionName || "").toLowerCase();
+                return name === lowerTarget || name.startsWith(lowerTarget);
+              }) || results[0];
+
+            const rawArt = best.artworkUrl100 || best.artworkUrl60 || "";
+            const hiResArt = rawArt
+              ? rawArt.replace(/100x100bb|60x60bb/i, "600x600bb").replace(/^http:\/\//i, "https://")
+              : "";
+            const foundYear = (best.releaseDate || "").slice(0, 4);
+            const foundDirector = best.kind === "feature-movie" ? (best.artistName || "") : "";
+
+            if (hiResArt) {
+              return {
+                poster: hiResArt,
+                year: foundYear,
+                director: foundDirector
+              };
+            }
+          }
+        }
+      } catch {}
+
+      // 2. Fallback to TVMaze API (great for TV shows & BBC/nature series like ER, Trials of Life)
+      try {
+        const tvRes = await fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(cleanedTitle)}`);
+        if (tvRes.ok) {
+          const tvData = await tvRes.json();
+          if (Array.isArray(tvData) && tvData.length > 0 && tvData[0].show) {
+            const show = tvData[0].show;
+            const img = show.image?.medium || show.image?.original || "";
+            return {
+              poster: img.replace(/^http:\/\//i, "https://"),
+              year: (show.premiered || "").slice(0, 4),
+              director: ""
+            };
+          }
+        }
+      } catch {}
+
+      return { poster: "", year: "", director: "" };
+    }
+
+    async function addMovie() {
+      const titleInput = document.getElementById("movie-title");
+      const title = titleInput.value.trim();
       if (!title) {
         setStatus("Please enter a movie title.", "err");
         return;
       }
       const format = document.getElementById("movie-format").value;
-      const year = document.getElementById("movie-year").value.trim();
-      const director = document.getElementById("movie-director").value.trim();
+      const yearInput = document.getElementById("movie-year").value.trim();
+      const directorInput = document.getElementById("movie-director").value.trim();
       const status = document.getElementById("movie-status").value;
       const col = document.getElementById("movie-collection").value;
       const notes = document.getElementById("movie-notes").value.trim();
+
+      const addBtn = document.getElementById("btn-add-movie");
+      if (addBtn) addBtn.disabled = true;
+      setStatus(`Searching poster for "${title}"...`, "");
+
+      const meta = await fetchMoviePosterAndMeta(title, yearInput);
 
       const movie = {
         id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
         title,
         format,
-        year,
-        director,
+        year: yearInput || meta.year || "",
+        director: directorInput || meta.director || "",
+        poster: meta.poster || "",
         status,
         collections: col ? [col] : [],
         notes,
@@ -1113,12 +1189,70 @@
       };
 
       state.movies.unshift(movie);
-      document.getElementById("movie-title").value = "";
+      titleInput.value = "";
       document.getElementById("movie-year").value = "";
       document.getElementById("movie-director").value = "";
       document.getElementById("movie-notes").value = "";
+      if (addBtn) addBtn.disabled = false;
+
       persistAndRender();
-      setStatus(`Added movie "${title}".`, "ok");
+      setStatus(
+        movie.poster
+          ? `Added "${title}" with poster.`
+          : `Added "${title}" (no poster match found).`,
+        "ok"
+      );
+    }
+
+    async function backfillMissingMoviePosters() {
+      if (isBackfillingPosters) {
+        cancelPosterBackfill = true;
+        return;
+      }
+
+      const missing = state.movies.filter((m) => !m.poster);
+      if (missing.length === 0) {
+        setStatus("All movies already have posters attached!", "ok");
+        return;
+      }
+
+      isBackfillingPosters = true;
+      cancelPosterBackfill = false;
+      renderAddPanel();
+
+      let updatedCount = 0;
+      const posterCache = new Map();
+
+      for (let i = 0; i < missing.length; i++) {
+        if (cancelPosterBackfill) break;
+        const item = missing[i];
+        const cacheKey = `${cleanMediaSearchTitle(item.title).toLowerCase()}|${item.year || ""}`;
+        setStatus(`Fetching posters (${i + 1} of ${missing.length}): "${item.title}"...`, "");
+
+        let meta = posterCache.get(cacheKey);
+        if (!meta) {
+          meta = await fetchMoviePosterAndMeta(item.title, item.year || "");
+          posterCache.set(cacheKey, meta);
+          await new Promise((r) => setTimeout(r, 260));
+        }
+
+        if (meta.poster) {
+          item.poster = meta.poster;
+          if (!item.year && meta.year) item.year = meta.year;
+          if (!item.director && meta.director) item.director = meta.director;
+          updatedCount++;
+        }
+
+        if ((i + 1) % 10 === 0) {
+          saveLocalState();
+          renderCatalogGrid();
+        }
+      }
+
+      isBackfillingPosters = false;
+      cancelPosterBackfill = false;
+      persistAndRender();
+      setStatus(`Finished! Attached posters to ${updatedCount} of ${missing.length} titles.`, "ok");
     }
 
     function addGame() {
@@ -1299,6 +1433,7 @@
         document.getElementById("btn-lookup-title-author").addEventListener("click", lookupBookByTitleAuthor);
         document.getElementById("btn-manage-cols").addEventListener("click", openCollectionsModal);
       } else if (activeMedia === "movies") {
+        const missingCount = state.movies.filter((m) => !m.poster).length;
         const colOptions = [
           `<option value="">No Collection Yet</option>`,
           ...cols.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
@@ -1307,13 +1442,24 @@
         panel.innerHTML = `
           <div class="panel-header">
             <div>
-              <h2>Add Movie Manually</h2>
-              <p class="sub">Type a movie title and optional details to organize your movie collections.</p>
+              <h2>Add Movie or Series</h2>
+              <p class="sub">Enter a title to automatically search for poster artwork and organize your collections.</p>
             </div>
-            <button class="secondary small" id="btn-manage-cols" type="button">+ Collections</button>
+            <div class="btn-row">
+              ${
+                missingCount > 0 || isBackfillingPosters
+                  ? `<button class="secondary small" id="btn-fetch-posters" type="button">${
+                      isBackfillingPosters
+                        ? "Stop Poster Fetch"
+                        : `Fetch Missing Posters (${missingCount})`
+                    }</button>`
+                  : ""
+              }
+              <button class="secondary small" id="btn-manage-cols" type="button">+ Collections</button>
+            </div>
           </div>
           <div class="form-grid">
-            <input type="text" id="movie-title" placeholder="Movie title *" />
+            <input type="text" id="movie-title" placeholder="Movie or show title *" />
             <input type="text" id="movie-director" placeholder="Director (optional)" />
             <input type="text" id="movie-year" placeholder="Year (e.g. 2010)" />
             <select id="movie-format">
@@ -1343,6 +1489,7 @@
         document.getElementById("movie-title").addEventListener("keydown", (e) => {
           if (e.key === "Enter") addMovie();
         });
+        document.getElementById("btn-fetch-posters")?.addEventListener("click", backfillMissingMoviePosters);
         document.getElementById("btn-manage-cols").addEventListener("click", openCollectionsModal);
       } else {
         const colOptions = [
@@ -1518,8 +1665,10 @@
               .filter(Boolean)
               .join(" · ");
           } else if (activeMedia === "movies") {
-            visual = `<div class="cover">🎬</div>`;
-            subtitle = item.director ? `Director: ${escapeHtml(item.director)}` : "Movie";
+            visual = item.poster
+              ? `<img class="cover" src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.title)}" onerror="this.outerHTML='<div class=\\'cover\\'>🎬</div>'" />`
+              : `<div class="cover">🎬</div>`;
+            subtitle = item.director ? `Director: ${escapeHtml(item.director)}` : "Movie / Series";
             meta = [item.format, item.year].filter(Boolean).join(" · ");
           } else {
             visual = `<div class="cover">🎲</div>`;
@@ -1622,6 +1771,10 @@
             <label for="edit-pages">Pages</label>
             <input type="number" id="edit-pages" value="${Number(item.pages) || 0}" />
           </div>
+          <div class="field">
+            <label for="edit-image-url">Cover Image URL (optional)</label>
+            <input type="url" id="edit-image-url" value="${escapeHtml(item.cover || "")}" placeholder="https://..." />
+          </div>
         `;
       } else if (activeMedia === "movies") {
         fieldsHtml += `
@@ -1632,6 +1785,10 @@
           <div class="field">
             <label for="edit-format">Format</label>
             <input type="text" id="edit-format" value="${escapeHtml(item.format || "")}" />
+          </div>
+          <div class="field">
+            <label for="edit-image-url">Poster Image URL (optional)</label>
+            <input type="url" id="edit-image-url" value="${escapeHtml(item.poster || "")}" placeholder="https://..." />
           </div>
         `;
       } else {
@@ -1678,9 +1835,11 @@
       if (activeMedia === "books") {
         item.authors = document.getElementById("edit-authors").value.trim();
         item.pages = Number(document.getElementById("edit-pages").value) || 0;
+        item.cover = document.getElementById("edit-image-url").value.trim();
       } else if (activeMedia === "movies") {
         item.director = document.getElementById("edit-director").value.trim();
         item.format = document.getElementById("edit-format").value.trim();
+        item.poster = document.getElementById("edit-image-url").value.trim();
       } else {
         item.players = document.getElementById("edit-players").value.trim();
         item.plays = Number(document.getElementById("edit-plays").value) || 0;
