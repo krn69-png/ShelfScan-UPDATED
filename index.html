@@ -298,6 +298,19 @@
       background: #fff;
     }
 
+    .fallback-box {
+      margin-top: 14px;
+      padding: 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(184, 93, 25, 0.3);
+      background: var(--surface-alt);
+    }
+
+    .fallback-box h3 {
+      margin: 0 0 4px;
+      font-size: 0.98rem;
+    }
+
     .shelf-tabs {
       display: flex;
       gap: 8px;
@@ -634,6 +647,8 @@
     let activeMedia = "books";
     let activeShelf = "ALL";
     let scanTargetCollection = "AUTO";
+    let showManualBookBox = false;
+    let pendingFailedIsbn = "";
     let html5QrCode = null;
     let isScanning = false;
     let lastScannedCode = "";
@@ -767,8 +782,21 @@
       return matched;
     }
 
+    function normalizeIsbnCandidate(rawInput) {
+      const cleaned = String(rawInput || "").replace(/[^0-9Xx]/g, "").toUpperCase();
+      if (cleaned.length === 10 || cleaned.length === 13) return cleaned;
+      // Sometimes barcode scanners include a leading 13-digit ISBN followed by a 5-digit price add-on (18 digits total)
+      if (cleaned.length > 13) {
+        const first13 = cleaned.slice(0, 13);
+        if (first13.startsWith("978") || first13.startsWith("979")) {
+          return first13;
+        }
+      }
+      return cleaned;
+    }
+
     async function fetchBookByIsbn(rawIsbn) {
-      const clean = rawIsbn.replace(/[^0-9Xx]/g, "").toUpperCase();
+      const clean = normalizeIsbnCandidate(rawIsbn);
       if (clean.length !== 10 && clean.length !== 13) {
         throw new Error("Please enter or scan a valid 10- or 13-digit ISBN.");
       }
@@ -812,10 +840,30 @@
       throw new Error(`No book metadata found for ISBN ${clean}.`);
     }
 
+    function openManualBookFallback(failedIsbn = "", reasonText = "") {
+      showManualBookBox = true;
+      pendingFailedIsbn = failedIsbn;
+      renderAddPanel();
+
+      const isbnField = document.getElementById("manual-book-isbn");
+      const colField = document.getElementById("manual-book-collection");
+      if (isbnField && failedIsbn) {
+        isbnField.value = failedIsbn;
+      }
+      if (colField && scanTargetCollection && scanTargetCollection !== "AUTO" && scanTargetCollection !== "NONE") {
+        colField.value = scanTargetCollection;
+      }
+      if (reasonText) {
+        setStatus(reasonText, "err");
+      }
+      document.getElementById("manual-book-title")?.focus();
+    }
+
     async function addBookFromIsbn(isbnInput) {
+      const cleaned = normalizeIsbnCandidate(isbnInput);
       setStatus("Looking up book details...", "");
       try {
-        const meta = await fetchBookByIsbn(isbnInput);
+        const meta = await fetchBookByIsbn(cleaned);
         const existingIdx = state.books.findIndex((b) => b.isbn === meta.isbn);
         const chosenCollections =
           scanTargetCollection === "AUTO"
@@ -847,11 +895,101 @@
         };
 
         state.books.unshift(newBook);
+        showManualBookBox = false;
+        pendingFailedIsbn = "";
         persistAndRender();
         setStatus(`Added "${newBook.title}" (${newBook.isbn}).`, "ok");
       } catch (err) {
-        setStatus(err.message || "Could not add book.", "err");
+        openManualBookFallback(
+          cleaned,
+          (err.message || "ISBN lookup failed.") + " Enter the Title and Author below to add it manually."
+        );
       }
+    }
+
+    async function lookupBookByTitleAuthor() {
+      const titleQuery = document.getElementById("manual-book-title")?.value.trim() || "";
+      const authorQuery = document.getElementById("manual-book-author")?.value.trim() || "";
+      if (!titleQuery && !authorQuery) {
+        setStatus("Enter a book title or author first to search.", "err");
+        return;
+      }
+
+      setStatus("Searching by title and author...", "");
+      const qParts = [];
+      if (titleQuery) qParts.push(`intitle:${titleQuery}`);
+      if (authorQuery) qParts.push(`inauthor:${authorQuery}`);
+
+      try {
+        const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(qParts.join("+"))}&maxResults=1`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.totalItems > 0 && data.items[0].volumeInfo) {
+            const info = data.items[0].volumeInfo;
+            document.getElementById("manual-book-title").value = info.title || titleQuery;
+            document.getElementById("manual-book-author").value = Array.isArray(info.authors)
+              ? info.authors.join(", ")
+              : authorQuery;
+            if (!document.getElementById("manual-book-year").value && info.publishedDate) {
+              document.getElementById("manual-book-year").value = info.publishedDate.slice(0, 4);
+            }
+            if (!document.getElementById("manual-book-pages").value && info.pageCount) {
+              document.getElementById("manual-book-pages").value = Number(info.pageCount);
+            }
+            const detected = autoDetectBookCollections({
+              title: info.title,
+              categories: info.categories,
+              description: info.description
+            });
+            if (detected.length > 0 && document.getElementById("manual-book-collection")) {
+              document.getElementById("manual-book-collection").value = detected[0];
+            }
+            setStatus(`Found match: "${info.title}". Review fields and click Save Book.`, "ok");
+            return;
+          }
+        }
+        setStatus("No online match found — you can still type the details and click Save Book.", "");
+      } catch {
+        setStatus("Search unavailable — you can still type the details and click Save Book.", "");
+      }
+    }
+
+    function addManualBook() {
+      const title = document.getElementById("manual-book-title")?.value.trim() || "";
+      const authors = document.getElementById("manual-book-author")?.value.trim() || "";
+      const year = document.getElementById("manual-book-year")?.value.trim() || "";
+      const pages = Number(document.getElementById("manual-book-pages")?.value) || 0;
+      const isbn = normalizeIsbnCandidate(document.getElementById("manual-book-isbn")?.value || "");
+      const status = document.getElementById("manual-book-status")?.value || "Unread";
+      const col = document.getElementById("manual-book-collection")?.value || "";
+      const notes = document.getElementById("manual-book-notes")?.value.trim() || "";
+
+      if (!title) {
+        setStatus("Please enter a book title.", "err");
+        return;
+      }
+
+      const book = {
+        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+        isbn,
+        title,
+        authors: authors || "Unknown Author",
+        year,
+        pages,
+        cover: isbn && (isbn.length === 10 || isbn.length === 13)
+          ? `https://covers.openlibrary.org/b/isbn/${encodeURIComponent(isbn)}-M.jpg`
+          : "",
+        status,
+        collections: col ? [col] : [],
+        notes,
+        createdAt: Date.now()
+      };
+
+      state.books.unshift(book);
+      showManualBookBox = false;
+      pendingFailedIsbn = "";
+      persistAndRender();
+      setStatus(`Added "${book.title}" manually.`, "ok");
     }
 
     async function startCameraScanner() {
@@ -911,7 +1049,7 @@
 
         setStatus("Camera active — point at the book's barcode.", "ok");
       } catch (err) {
-        setStatus("Live camera blocked or unavailable. Use 'Scan from Photo' or enter ISBN manually.", "err");
+        setStatus("Live camera blocked or unavailable. Use 'Scan from Photo', enter ISBN, or add manually.", "err");
       }
     }
 
@@ -942,7 +1080,10 @@
         const decoded = await html5QrCode.scanFile(file, true);
         await addBookFromIsbn(decoded);
       } catch {
-        setStatus("Could not detect a clear barcode in that photo. Try closer or enter ISBN manually.", "err");
+        openManualBookFallback(
+          "",
+          "Could not read a barcode from that photo. Enter the Title and Author below to add the book."
+        );
       }
     }
 
@@ -957,6 +1098,7 @@
       const director = document.getElementById("movie-director").value.trim();
       const status = document.getElementById("movie-status").value;
       const col = document.getElementById("movie-collection").value;
+      const notes = document.getElementById("movie-notes").value.trim();
 
       const movie = {
         id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
@@ -966,7 +1108,7 @@
         director,
         status,
         collections: col ? [col] : [],
-        notes: "",
+        notes,
         createdAt: Date.now()
       };
 
@@ -974,6 +1116,7 @@
       document.getElementById("movie-title").value = "";
       document.getElementById("movie-year").value = "";
       document.getElementById("movie-director").value = "";
+      document.getElementById("movie-notes").value = "";
       persistAndRender();
       setStatus(`Added movie "${title}".`, "ok");
     }
@@ -989,6 +1132,7 @@
       const year = document.getElementById("game-year").value.trim();
       const status = document.getElementById("game-status").value;
       const col = document.getElementById("game-collection").value;
+      const notes = document.getElementById("game-notes").value.trim();
 
       const game = {
         id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
@@ -999,7 +1143,7 @@
         plays: 0,
         status,
         collections: col ? [col] : [],
-        notes: "",
+        notes,
         createdAt: Date.now()
       };
 
@@ -1008,6 +1152,7 @@
       document.getElementById("game-players").value = "";
       document.getElementById("game-playtime").value = "";
       document.getElementById("game-year").value = "";
+      document.getElementById("game-notes").value = "";
       persistAndRender();
       setStatus(`Added board game "${title}".`, "ok");
     }
@@ -1052,16 +1197,22 @@
           ...cols.map((c) => `<option value="${escapeHtml(c)}"${scanTargetCollection === c ? " selected" : ""}>${escapeHtml(c)}</option>`)
         ].join("");
 
+        const manualColOptions = [
+          `<option value="">No Collection Yet</option>`,
+          ...cols.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
+        ].join("");
+
         panel.innerHTML = `
           <div class="panel-header">
             <div>
               <h2>Add Books to Your Shelf</h2>
-              <p class="sub">Scan a back-cover ISBN barcode with your camera, snap a barcode photo, or enter an ISBN manually.</p>
+              <p class="sub">Scan a barcode with your camera, snap a photo, enter an ISBN, or add a book manually by title and author.</p>
             </div>
             <div class="btn-row">
               <button class="primary" id="btn-start-cam" type="button">Start Camera</button>
               <button class="secondary" id="btn-stop-cam" type="button" style="display: none;">Stop Camera</button>
               <button class="secondary" id="btn-scan-photo" type="button">Scan from Photo</button>
+              <button class="secondary" id="btn-toggle-manual-book" type="button">${showManualBookBox ? "Hide Manual Entry" : "Add Manually"}</button>
               <button class="secondary small" id="btn-manage-cols" type="button">+ Collections</button>
               <input type="file" id="photo-barcode-input" accept="image/*" capture="environment" hidden />
             </div>
@@ -1069,7 +1220,7 @@
 
           <div class="collection-strip">
             <label for="scan-collection-select">
-              <span>Scan into Book Collection:</span>
+              <span>Default Book Collection:</span>
               <select id="scan-collection-select">${colOptions}</select>
             </label>
           </div>
@@ -1084,6 +1235,31 @@
             <div id="reader"></div>
           </div>
           <div id="status-msg" class="status-msg"></div>
+
+          <div id="manual-book-box" class="fallback-box" style="display: ${showManualBookBox ? "block" : "none"};">
+            <h3>Manual / Fallback Book Entry</h3>
+            <p class="sub">Use this when an ISBN isn't found or a book has no barcode. Enter Title and Author, pick a collection, and add notes.</p>
+            <div class="form-grid">
+              <input type="text" id="manual-book-title" placeholder="Book title *" />
+              <input type="text" id="manual-book-author" placeholder="Author(s) *" />
+              <select id="manual-book-collection">${manualColOptions}</select>
+              <select id="manual-book-status">
+                <option value="Unread">Unread</option>
+                <option value="Reading">Reading</option>
+                <option value="Read">Read</option>
+              </select>
+              <input type="text" id="manual-book-year" placeholder="Year (optional)" />
+              <input type="number" id="manual-book-pages" placeholder="Pages (optional)" min="0" />
+              <input type="text" id="manual-book-isbn" value="${escapeHtml(pendingFailedIsbn)}" placeholder="ISBN if known (optional)" />
+            </div>
+            <div class="field" style="margin-top: 10px; margin-bottom: 10px;">
+              <textarea id="manual-book-notes" rows="2" placeholder="Notes (e.g. 'Old hardcover from basement', 'Kids shelf', edition info)..."></textarea>
+            </div>
+            <div class="btn-row">
+              <button class="primary" id="btn-save-manual-book" type="button">Save Book</button>
+              <button class="secondary" id="btn-lookup-title-author" type="button">Look Up Title/Author Info</button>
+            </div>
+          </div>
         `;
 
         document.getElementById("btn-start-cam").addEventListener("click", startCameraScanner);
@@ -1095,6 +1271,13 @@
           if (e.target.files?.[0]) {
             scanBarcodeFromFile(e.target.files[0]);
             e.target.value = "";
+          }
+        });
+        document.getElementById("btn-toggle-manual-book").addEventListener("click", () => {
+          showManualBookBox = !showManualBookBox;
+          renderAddPanel();
+          if (showManualBookBox) {
+            document.getElementById("manual-book-title")?.focus();
           }
         });
         document.getElementById("scan-collection-select").addEventListener("change", (e) => {
@@ -1112,6 +1295,8 @@
           document.getElementById("isbn-input").value = pick;
           addBookFromIsbn(pick);
         });
+        document.getElementById("btn-save-manual-book").addEventListener("click", addManualBook);
+        document.getElementById("btn-lookup-title-author").addEventListener("click", lookupBookByTitleAuthor);
         document.getElementById("btn-manage-cols").addEventListener("click", openCollectionsModal);
       } else if (activeMedia === "movies") {
         const colOptions = [
@@ -1145,7 +1330,10 @@
             </select>
             <select id="movie-collection">${colOptions}</select>
           </div>
-          <div class="btn-row" style="margin-top: 12px;">
+          <div class="field" style="margin-top: 10px; margin-bottom: 10px;">
+            <textarea id="movie-notes" rows="2" placeholder="Notes (optional)..."></textarea>
+          </div>
+          <div class="btn-row">
             <button class="primary" id="btn-add-movie" type="button">Add Movie</button>
           </div>
           <div id="status-msg" class="status-msg"></div>
@@ -1182,7 +1370,10 @@
             </select>
             <select id="game-collection">${colOptions}</select>
           </div>
-          <div class="btn-row" style="margin-top: 12px;">
+          <div class="field" style="margin-top: 10px; margin-bottom: 10px;">
+            <textarea id="game-notes" rows="2" placeholder="Notes (optional)..."></textarea>
+          </div>
+          <div class="btn-row">
             <button class="primary" id="btn-add-game" type="button">Add Board Game</button>
           </div>
           <div id="status-msg" class="status-msg"></div>
