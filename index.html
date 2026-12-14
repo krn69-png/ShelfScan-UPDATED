@@ -8,20 +8,22 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
-      --bg: #f6f4ef;
-      --surface: #ffffff;
-      --surface-alt: #fbfaf7;
-      --text: #1c1b18;
-      --muted: #656158;
-      --border: #e3dfd5;
-      --accent: #b85d19;
-      --accent-hover: #9c4c12;
-      --accent-soft: #fdf1e6;
-      --ink-btn: #1f1e1b;
-      --success: #1f7a4c;
-      --danger: #b92b27;
-      --radius: 14px;
-      --shadow: 0 4px 18px rgba(28, 27, 24, 0.06);
+      --bg: #f3ece1;
+      --bg-gradient: radial-gradient(circle at top left, #f8f2e8 0%, #efe5d5 100%);
+      --surface: #fffcf7;
+      --surface-alt: #f8f1e5;
+      --surface-warm: #f4e8d6;
+      --text: #2b2118;
+      --muted: #6f5e4e;
+      --border: #dfd1bd;
+      --accent: #b8531b;
+      --accent-hover: #994112;
+      --accent-soft: #fae7d6;
+      --ink-btn: #3a291d;
+      --success: #246c45;
+      --danger: #b5302a;
+      --radius: 16px;
+      --shadow: 0 6px 22px rgba(62, 42, 24, 0.08);
     }
 
     * { box-sizing: border-box; }
@@ -30,6 +32,8 @@
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       background: var(--bg);
+      background-image: var(--bg-gradient);
+      background-attachment: fixed;
       color: var(--text);
       line-height: 1.5;
     }
@@ -46,7 +50,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 14px;
-      background: var(--surface);
+      background: linear-gradient(135deg, #fffdf9 0%, #f9efe1 100%);
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 16px 20px;
@@ -61,21 +65,23 @@
     }
 
     .brand-badge {
-      width: 42px;
-      height: 42px;
-      border-radius: 11px;
-      background: var(--accent);
-      color: #fff;
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #c95f22 0%, #9c4011 100%);
+      color: #fffaf3;
       display: grid;
       place-items: center;
       font-size: 20px;
       font-weight: 700;
+      box-shadow: 0 3px 10px rgba(184, 83, 27, 0.28);
     }
 
     .brand h1 {
       margin: 0;
-      font-size: 1.35rem;
+      font-size: 1.38rem;
       letter-spacing: -0.02em;
+      color: var(--text);
     }
 
     .brand p {
@@ -97,11 +103,11 @@
       background: var(--surface-alt);
       border: 1px solid var(--border);
       padding: 8px 14px;
-      border-radius: 10px;
+      border-radius: 12px;
     }
 
     .stat { text-align: center; }
-    .stat strong { display: block; font-size: 1rem; line-height: 1.1; }
+    .stat strong { display: block; font-size: 1rem; line-height: 1.1; color: var(--accent); }
     .stat span { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 
     .auth-bar {
@@ -136,7 +142,7 @@
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
-      background: var(--surface);
+      background: var(--surface-warm);
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 6px;
@@ -148,7 +154,7 @@
       border: none;
       background: transparent;
       padding: 11px 14px;
-      border-radius: 10px;
+      border-radius: 11px;
       font-size: 0.95rem;
       font-weight: 600;
       color: var(--muted);
@@ -160,13 +166,13 @@
     }
 
     .tab-btn.active {
-      background: var(--accent-soft);
+      background: var(--surface);
       color: var(--accent);
-      box-shadow: inset 0 0 0 1px rgba(184, 93, 25, 0.25);
+      box-shadow: 0 2px 8px rgba(62, 42, 24, 0.1), inset 0 0 0 1px rgba(184, 83, 27, 0.25);
     }
 
     .tab-count {
-      background: rgba(28, 27, 24, 0.08);
+      background: rgba(184, 83, 27, 0.12);
       color: inherit;
       font-size: 0.78rem;
       padding: 2px 8px;
@@ -228,9 +234,9 @@
     }
 
     input:focus, select:focus, textarea:focus {
-      outline: 2px solid rgba(184, 93, 25, 0.25);
+      outline: 2px solid rgba(184, 83, 27, 0.25);
       border-color: var(--accent);
-      background: #fff;
+      background: #fffdf9;
     }
 
     button {
@@ -245,14 +251,15 @@
       justify-content: center;
       gap: 6px;
       background: var(--ink-btn);
-      color: #fff;
-      transition: background 0.15s ease, opacity 0.15s ease;
+      color: #fffaf3;
+      transition: background 0.15s ease, opacity 0.15s ease, transform 0.1s ease;
     }
 
-    button:hover:not(:disabled) { opacity: 0.92; }
+    button:hover:not(:disabled) { opacity: 0.93; }
+    button:active:not(:disabled) { transform: translateY(1px); }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
 
-    button.primary { background: var(--accent); color: #fff; }
+    button.primary { background: var(--accent); color: #fffaf3; }
     button.primary:hover:not(:disabled) { background: var(--accent-hover); }
 
     button.secondary {
@@ -261,17 +268,23 @@
       border-color: var(--border);
     }
 
-    button.danger {
-      background: #fff5f5;
-      color: var(--danger);
-      border-color: #f3c6c5;
+    button.secondary.active-toggle {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: rgba(184, 83, 27, 0.45);
     }
 
-    button.small { padding: 6px 10px; font-size: 0.8rem; border-radius: 8px; }
+    button.danger {
+      background: #fdf0ee;
+      color: var(--danger);
+      border-color: #ecc0bb;
+    }
+
+    button.small { padding: 6px 11px; font-size: 0.81rem; border-radius: 8px; }
 
     .collection-strip {
       background: var(--accent-soft);
-      border: 1px solid rgba(184, 93, 25, 0.2);
+      border: 1px solid rgba(184, 83, 27, 0.22);
       border-radius: 12px;
       padding: 10px 14px;
       margin: 12px 0;
@@ -285,7 +298,7 @@
     .collection-strip label {
       font-size: 0.88rem;
       font-weight: 600;
-      color: #7c3c0d;
+      color: #7c3810;
       display: flex;
       align-items: center;
       gap: 8px;
@@ -295,14 +308,161 @@
 
     .collection-strip select {
       max-width: 270px;
-      background: #fff;
+      background: #fffdf9;
+    }
+
+    /* Random Picker Section Box */
+    .picker-panel {
+      background: linear-gradient(135deg, #fdf5ea 0%, #f7e9d6 100%);
+      border: 1px solid #dec7ab;
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+
+    .picker-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .picker-header h3 {
+      margin: 0;
+      font-size: 1rem;
+      color: #4f2b14;
+    }
+
+    .picker-options {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.84rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .picker-options input {
+      width: auto;
+      margin: 0;
+      accent-color: var(--accent);
+    }
+
+    .picker-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .picker-btn {
+      background: #fffcf7;
+      color: var(--text);
+      border: 1px solid #d8c2a6;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    .picker-btn:hover:not(:disabled) {
+      background: var(--accent);
+      color: #fffaf3;
+      border-color: var(--accent);
+    }
+
+    .picker-btn.all-btn {
+      background: var(--accent);
+      color: #fffaf3;
+      border-color: var(--accent);
+    }
+
+    .picker-result {
+      margin-top: 12px;
+      background: #fffdf9;
+      border: 1px solid #d9be9d;
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .picker-result-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 220px;
+      flex: 1;
+    }
+
+    .picker-badge {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 2px 8px;
+      border-radius: 999px;
+      display: inline-block;
+      margin-bottom: 4px;
+    }
+
+    /* Bulk Assign Bar */
+    .bulk-bar {
+      background: #f9ecda;
+      border: 1px solid #d8b892;
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow);
+    }
+
+    .bulk-bar-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .bulk-col-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .bulk-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #fffcf7;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .bulk-chip input {
+      width: auto;
+      margin: 0;
+      accent-color: var(--accent);
     }
 
     .fallback-box {
       margin-top: 14px;
       padding: 16px;
       border-radius: 12px;
-      border: 1px solid rgba(184, 93, 25, 0.3);
+      border: 1px solid rgba(184, 83, 27, 0.3);
       background: var(--surface-alt);
     }
 
@@ -332,18 +492,18 @@
 
     .shelf-pill.active {
       background: var(--ink-btn);
-      color: #fff;
+      color: #fffaf3;
       border-color: var(--ink-btn);
     }
 
     .toolbar {
       display: grid;
-      grid-template-columns: 1fr auto auto;
+      grid-template-columns: 1fr auto auto auto;
       gap: 10px;
       margin-bottom: 14px;
     }
 
-    @media (max-width: 680px) {
+    @media (max-width: 780px) {
       .toolbar { grid-template-columns: 1fr; }
     }
 
@@ -383,19 +543,39 @@
       flex-direction: column;
       justify-content: space-between;
       gap: 12px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .card.bulk-selectable {
+      cursor: pointer;
+    }
+
+    .card.bulk-selected {
+      border: 2px solid var(--accent);
+      background: #fff7ed;
     }
 
     .card-top {
       display: flex;
       gap: 12px;
+      align-items: flex-start;
+    }
+
+    .bulk-card-check {
+      width: 18px;
+      height: 18px;
+      margin-top: 4px;
+      flex-shrink: 0;
+      accent-color: var(--accent);
+      cursor: pointer;
     }
 
     .cover {
       width: 68px;
       height: 96px;
-      border-radius: 8px;
+      border-radius: 9px;
       object-fit: cover;
-      background: var(--surface-alt);
+      background: var(--surface-warm);
       border: 1px solid var(--border);
       flex-shrink: 0;
       display: grid;
@@ -418,7 +598,7 @@
     .tag {
       font-size: 0.74rem;
       font-weight: 600;
-      padding: 2px 8px;
+      padding: 2px 9px;
       border-radius: 999px;
       background: var(--accent-soft);
       color: var(--accent);
@@ -428,6 +608,7 @@
       font-size: 0.84rem;
       color: var(--text);
       background: var(--surface-alt);
+      border: 1px solid rgba(223, 209, 189, 0.6);
       border-radius: 8px;
       padding: 8px 10px;
       margin: 0;
@@ -455,7 +636,7 @@
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(20, 19, 17, 0.55);
+      background: rgba(36, 24, 14, 0.55);
       display: none;
       align-items: center;
       justify-content: center;
@@ -472,7 +653,7 @@
       max-width: 520px;
       width: 100%;
       padding: 20px;
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.2);
+      box-shadow: 0 16px 40px rgba(36, 24, 14, 0.25);
       max-height: 90vh;
       overflow-y: auto;
     }
@@ -498,7 +679,7 @@
       background: var(--surface-alt);
     }
 
-    .check-item input { width: auto; margin: 0; }
+    .check-item input { width: auto; margin: 0; accent-color: var(--accent); }
   </style>
 </head>
 <body>
@@ -551,6 +732,8 @@
 
     <section class="panel" id="add-panel"></section>
 
+    <section class="picker-panel" id="picker-panel"></section>
+
     <div class="shelf-tabs" id="shelf-tabs"></div>
 
     <div class="toolbar">
@@ -561,7 +744,10 @@
         <option value="title">Title (A–Z)</option>
         <option value="year">Year (Newest)</option>
       </select>
+      <button class="secondary" id="btn-toggle-bulk" type="button">Bulk Assign Collections</button>
     </div>
+
+    <div id="bulk-bar-wrap"></div>
 
     <div id="catalog-grid" class="grid"></div>
   </div>
@@ -657,6 +843,17 @@
     let currentUser = null;
     let supabaseClient = null;
     let syncTimer = null;
+
+    // Bulk Assign State
+    let bulkMode = false;
+    let selectedBulkIds = new Set();
+    let selectedBulkCols = new Set();
+
+    // Random Picker State
+    let pickedItem = null;
+    let pickedFromLabel = "";
+    let lastPickerCollection = "ALL";
+    let pickerOnlyFresh = false;
 
     if (window.supabase && SUPABASE_CONFIG.url && SUPABASE_CONFIG.publishableKey) {
       supabaseClient = window.supabase.createClient(
@@ -1173,6 +1370,257 @@
       setStatus(`Added board game "${title}".`, "ok");
     }
 
+    function pickRandomFromCollection(collectionName) {
+      lastPickerCollection = collectionName;
+      let pool = [...(state[activeMedia] || [])];
+
+      if (collectionName === "UNCATEGORIZED") {
+        pool = pool.filter((item) => !item.collections || item.collections.length === 0);
+      } else if (collectionName !== "ALL") {
+        pool = pool.filter((item) => (item.collections || []).includes(collectionName));
+      }
+
+      if (pickerOnlyFresh) {
+        const freshStatus =
+          activeMedia === "books"
+            ? "Unread"
+            : activeMedia === "movies"
+            ? "Unwatched"
+            : "Owned";
+        pool = pool.filter((item) => item.status === freshStatus);
+      }
+
+      pickedFromLabel =
+        collectionName === "ALL"
+          ? `All ${activeMedia === "games" ? "Board Games" : activeMedia[0].toUpperCase() + activeMedia.slice(1)}`
+          : collectionName === "UNCATEGORIZED"
+          ? "Uncategorized"
+          : collectionName;
+
+      if (pool.length === 0) {
+        pickedItem = { _empty: true };
+        renderPickerPanel();
+        return;
+      }
+
+      const candidates =
+        pool.length > 1 && pickedItem && !pickedItem._empty
+          ? pool.filter((x) => x.id !== pickedItem.id)
+          : pool;
+
+      pickedItem = candidates[Math.floor(Math.random() * candidates.length)];
+      renderPickerPanel();
+    }
+
+    function renderPickerPanel() {
+      const box = document.getElementById("picker-panel");
+      const list = state[activeMedia] || [];
+      const cols = state.collections[activeMedia] || [];
+
+      const actionTitle =
+        activeMedia === "books"
+          ? "What Should We Read?"
+          : activeMedia === "movies"
+          ? "What Should We Watch?"
+          : "What Should We Play?";
+
+      const freshLabel =
+        activeMedia === "books"
+          ? "Only Unread"
+          : activeMedia === "movies"
+          ? "Only Unwatched"
+          : "Only Owned";
+
+      const buttonsHtml = [
+        `<button class="picker-btn all-btn" data-pick-col="ALL" type="button">Random from All (${list.length})</button>`,
+        ...cols.map((c) => {
+          const cnt = list.filter((item) => (item.collections || []).includes(c)).length;
+          return `<button class="picker-btn" data-pick-col="${escapeHtml(c)}" type="button" ${cnt === 0 ? "disabled" : ""}>${escapeHtml(c)} (${cnt})</button>`;
+        })
+      ].join("");
+
+      let resultHtml = "";
+      if (pickedItem) {
+        if (pickedItem._empty) {
+          resultHtml = `
+            <div class="picker-result">
+              <div>
+                <span class="picker-badge">${escapeHtml(pickedFromLabel)}</span>
+                <p style="margin: 2px 0 0; font-size: 0.9rem; color: var(--muted);">
+                  No matching items in <strong>${escapeHtml(pickedFromLabel)}</strong>${pickerOnlyFresh ? ` with "${freshLabel}" checked` : ""}.
+                </p>
+              </div>
+              <button class="secondary small" id="btn-clear-pick" type="button">Dismiss</button>
+            </div>
+          `;
+        } else {
+          const sub =
+            activeMedia === "books"
+              ? [pickedItem.authors, pickedItem.year].filter(Boolean).join(" · ")
+              : activeMedia === "movies"
+              ? [pickedItem.format, pickedItem.year, pickedItem.director].filter(Boolean).join(" · ")
+              : [pickedItem.players ? `${pickedItem.players} players` : "", pickedItem.playtime, pickedItem.year].filter(Boolean).join(" · ");
+
+          resultHtml = `
+            <div class="picker-result">
+              <div class="picker-result-info">
+                <div style="font-size: 1.65rem;">${activeMedia === "books" ? "📘" : activeMedia === "movies" ? "🎬" : "🎲"}</div>
+                <div>
+                  <span class="picker-badge">Picked from ${escapeHtml(pickedFromLabel)}</span>
+                  <h4 style="margin: 0; font-size: 1.05rem;">${escapeHtml(pickedItem.title)}</h4>
+                  <p style="margin: 2px 0 0; font-size: 0.84rem; color: var(--muted);">${escapeHtml(sub || pickedItem.status || "")}</p>
+                </div>
+              </div>
+              <div class="btn-row">
+                <button class="primary small" id="btn-reroll-pick" type="button">Pick Another</button>
+                <button class="secondary small" id="btn-clear-pick" type="button">Clear</button>
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      box.innerHTML = `
+        <div class="picker-header">
+          <h3>${actionTitle}</h3>
+          <label class="picker-options">
+            <input type="checkbox" id="chk-picker-fresh" ${pickerOnlyFresh ? "checked" : ""} />
+            <span>${freshLabel}</span>
+          </label>
+        </div>
+        <div class="picker-buttons">${buttonsHtml}</div>
+        ${resultHtml}
+      `;
+
+      box.querySelector("#chk-picker-fresh").addEventListener("change", (e) => {
+        pickerOnlyFresh = e.target.checked;
+      });
+
+      box.querySelectorAll("[data-pick-col]").forEach((btn) => {
+        btn.addEventListener("click", () => pickRandomFromCollection(btn.dataset.pickCol));
+      });
+
+      box.querySelector("#btn-reroll-pick")?.addEventListener("click", () => {
+        pickRandomFromCollection(lastPickerCollection);
+      });
+
+      box.querySelector("#btn-clear-pick")?.addEventListener("click", () => {
+        pickedItem = null;
+        renderPickerPanel();
+      });
+    }
+
+    function applyBulkCollections(mode) {
+      if (selectedBulkIds.size === 0) {
+        setStatus("Select at least one item card first.", "err");
+        return;
+      }
+      if (selectedBulkCols.size === 0 && mode === "add") {
+        setStatus("Check at least one collection to assign.", "err");
+        return;
+      }
+
+      const targetCols = Array.from(selectedBulkCols);
+      let updatedCount = 0;
+
+      (state[activeMedia] || []).forEach((item) => {
+        if (!selectedBulkIds.has(item.id)) return;
+        if (mode === "replace") {
+          item.collections = [...targetCols];
+        } else {
+          item.collections = Array.from(new Set([...(item.collections || []), ...targetCols]));
+        }
+        updatedCount++;
+      });
+
+      selectedBulkIds.clear();
+      persistAndRender();
+      setStatus(
+        mode === "replace"
+          ? `Replaced collections on ${updatedCount} item(s).`
+          : `Added ${targetCols.length} collection(s) to ${updatedCount} item(s).`,
+        "ok"
+      );
+    }
+
+    function renderBulkBar() {
+      const wrap = document.getElementById("bulk-bar-wrap");
+      const toggleBtn = document.getElementById("btn-toggle-bulk");
+      toggleBtn.classList.toggle("active-toggle", bulkMode);
+      toggleBtn.textContent = bulkMode ? "Done Bulk Assigning" : "Bulk Assign Collections";
+
+      if (!bulkMode) {
+        wrap.innerHTML = "";
+        return;
+      }
+
+      const cols = state.collections[activeMedia] || [];
+      const chipsHtml = cols.length
+        ? cols
+            .map(
+              (c) => `
+              <label class="bulk-chip">
+                <input type="checkbox" data-bulk-col="${escapeHtml(c)}" ${selectedBulkCols.has(c) ? "checked" : ""} />
+                <span>${escapeHtml(c)}</span>
+              </label>
+            `
+            )
+            .join("")
+        : `<span class="sub">No collections yet — click "+ Collections" above to create one.</span>`;
+
+      wrap.innerHTML = `
+        <div class="bulk-bar">
+          <div class="bulk-bar-top">
+            <div>
+              <strong>Multi-Collection Bulk Assign:</strong>
+              <span style="font-size: 0.88rem; color: var(--muted);">
+                ${selectedBulkIds.size} item(s) selected — click cards below to select, then pick collections:
+              </span>
+            </div>
+            <div class="btn-row">
+              <button class="secondary small" id="btn-bulk-select-visible" type="button">Select Visible</button>
+              <button class="secondary small" id="btn-bulk-clear-sel" type="button">Clear Selection</button>
+            </div>
+          </div>
+
+          <div class="bulk-col-chips">${chipsHtml}</div>
+
+          <div class="btn-row">
+            <button class="primary small" id="btn-bulk-add" type="button" ${selectedBulkIds.size === 0 || selectedBulkCols.size === 0 ? "disabled" : ""}>
+              Add Selected Collections (${selectedBulkIds.size})
+            </button>
+            <button class="secondary small" id="btn-bulk-replace" type="button" ${selectedBulkIds.size === 0 ? "disabled" : ""}>
+              Replace Collections on Selected
+            </button>
+          </div>
+        </div>
+      `;
+
+      wrap.querySelectorAll("[data-bulk-col]").forEach((cb) => {
+        cb.addEventListener("change", () => {
+          const colName = cb.dataset.bulkCol;
+          if (cb.checked) selectedBulkCols.add(colName);
+          else selectedBulkCols.delete(colName);
+          renderBulkBar();
+        });
+      });
+
+      wrap.querySelector("#btn-bulk-select-visible").addEventListener("click", () => {
+        getFilteredItems().forEach((item) => selectedBulkIds.add(item.id));
+        renderBulkBar();
+        renderCatalogGrid();
+      });
+
+      wrap.querySelector("#btn-bulk-clear-sel").addEventListener("click", () => {
+        selectedBulkIds.clear();
+        renderBulkBar();
+        renderCatalogGrid();
+      });
+
+      wrap.querySelector("#btn-bulk-add").addEventListener("click", () => applyBulkCollections("add"));
+      wrap.querySelector("#btn-bulk-replace").addEventListener("click", () => applyBulkCollections("replace"));
+    }
+
     function renderStats() {
       const box = document.getElementById("stats-box");
       if (activeMedia === "books") {
@@ -1520,6 +1968,7 @@
 
       grid.innerHTML = items
         .map((item) => {
+          const isSelected = bulkMode && selectedBulkIds.has(item.id);
           const tags = [
             item.status ? `<span class="tag">${escapeHtml(item.status)}</span>` : "",
             ...(item.collections || []).map((c) => `<span class="tag">${escapeHtml(c)}</span>`)
@@ -1564,8 +2013,13 @@
           }
 
           return `
-            <article class="card">
+            <article class="card${bulkMode ? " bulk-selectable" : ""}${isSelected ? " bulk-selected" : ""}" data-card-id="${escapeHtml(item.id)}">
               <div class="card-top">
+                ${
+                  bulkMode
+                    ? `<input type="checkbox" class="bulk-card-check" data-bulk-item="${escapeHtml(item.id)}" ${isSelected ? "checked" : ""} />`
+                    : ""
+                }
                 ${visual}
                 <div style="min-width: 0; flex: 1;">
                   <h3 class="card-title">${escapeHtml(item.title)}</h3>
@@ -1587,12 +2041,26 @@
         })
         .join("");
 
+      if (bulkMode) {
+        grid.querySelectorAll("[data-card-id]").forEach((card) => {
+          card.addEventListener("click", (e) => {
+            if (e.target.closest("button")) return;
+            const id = card.dataset.cardId;
+            if (selectedBulkIds.has(id)) selectedBulkIds.delete(id);
+            else selectedBulkIds.add(id);
+            renderBulkBar();
+            renderCatalogGrid();
+          });
+        });
+      }
+
       grid.querySelectorAll("[data-edit-id]").forEach((btn) => {
         btn.addEventListener("click", () => openEditModal(btn.dataset.editId));
       });
 
       grid.querySelectorAll("[data-del-id]").forEach((btn) => {
         btn.addEventListener("click", () => {
+          selectedBulkIds.delete(btn.dataset.delId);
           state[activeMedia] = state[activeMedia].filter((x) => x.id !== btn.dataset.delId);
           persistAndRender();
         });
@@ -1750,6 +2218,7 @@
           state[activeMedia].forEach((item) => {
             item.collections = (item.collections || []).filter((x) => x !== target);
           });
+          selectedBulkCols.delete(target);
           if (activeShelf === target) activeShelf = "ALL";
           if (scanTargetCollection === target) scanTargetCollection = "AUTO";
           persistAndRender();
@@ -1807,6 +2276,9 @@
             }
           };
           activeShelf = "ALL";
+          selectedBulkIds.clear();
+          selectedBulkCols.clear();
+          pickedItem = null;
           persistAndRender();
           setStatus("Restored catalog from JSON backup.", "ok");
         } catch {
@@ -1872,8 +2344,10 @@
 
       renderStats();
       renderAddPanel();
+      renderPickerPanel();
       renderShelfTabs();
       renderStatusFilter();
+      renderBulkBar();
       renderCatalogGrid();
     }
 
@@ -1884,8 +2358,19 @@
         }
         activeMedia = btn.dataset.media;
         activeShelf = "ALL";
+        selectedBulkIds.clear();
+        selectedBulkCols.clear();
+        pickedItem = null;
         renderAll();
       });
+    });
+
+    document.getElementById("btn-toggle-bulk").addEventListener("click", () => {
+      bulkMode = !bulkMode;
+      selectedBulkIds.clear();
+      selectedBulkCols.clear();
+      renderBulkBar();
+      renderCatalogGrid();
     });
 
     document.getElementById("search-input").addEventListener("input", renderCatalogGrid);
