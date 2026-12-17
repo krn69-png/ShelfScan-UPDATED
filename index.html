@@ -960,6 +960,75 @@
         .replaceAll('"', "&quot;");
     }
 
+    const MINOR_WORDS = new Set([
+      "a", "an", "and", "as", "at", "but", "by", "for", "from",
+      "in", "into", "nor", "of", "on", "onto", "or", "over",
+      "the", "to", "up", "via", "with"
+    ]);
+
+    function smartTitleCase(raw) {
+      const trimmed = String(raw || "").trim().replace(/\s+/g, " ");
+      if (!trimmed) return "";
+
+      const words = trimmed.split(" ");
+      return words
+        .map((word, idx) => {
+          const isFirst = idx === 0;
+          const isLast = idx === words.length - 1;
+          const prevEndsWithBreak = idx > 0 && /[:—–-]$/.test(words[idx - 1]);
+
+          // Preserve short all-caps words/acronyms (2-4 letters) like WWII, US, TV
+          if (/^[A-Z0-9]{2,4}$/.test(word) && !/^[0-9]+$/.test(word)) {
+            return word;
+          }
+
+          // Handle hyphenated segments like "Co-op" or "Sci-Fi"
+          return word
+            .split("-")
+            .map((part, partIdx) => {
+              if (!part) return part;
+              const lower = part.toLowerCase();
+              const shouldLower =
+                !isFirst &&
+                !isLast &&
+                !prevEndsWithBreak &&
+                partIdx === 0 &&
+                MINOR_WORDS.has(lower);
+
+              if (shouldLower) return lower;
+              return lower.charAt(0).toUpperCase() + lower.slice(1);
+            })
+            .join("-");
+        })
+        .join(" ");
+    }
+
+    function capitalizeTitlesInActiveTab() {
+      const list = state[activeMedia] || [];
+      let changed = 0;
+
+      list.forEach((item) => {
+        if (!item.title) return;
+        const formatted = smartTitleCase(item.title);
+        if (formatted !== item.title) {
+          item.title = formatted;
+          changed++;
+        }
+      });
+
+      const label =
+        activeMedia === "games"
+          ? "board games"
+          : activeMedia;
+
+      if (changed > 0) {
+        persistAndRender();
+        setStatus(`Capitalized ${changed} ${label} title(s).`, "ok");
+      } else {
+        setStatus(`All ${label} titles already look capitalized.`, "ok");
+      }
+    }
+
     function autoDetectBookCollections(book) {
       const text = `${(book.categories || []).join(" ")} ${book.title || ""} ${book.description || ""}`.toLowerCase();
       const matched = [];
@@ -1903,6 +1972,7 @@
               <button class="secondary" id="btn-stop-cam" type="button" style="display: none;">Stop Camera</button>
               <button class="secondary" id="btn-scan-photo" type="button">Scan from Photo</button>
               <button class="secondary" id="btn-toggle-manual-book" type="button">${showManualBookBox ? "Hide Manual Entry" : "Add Manually"}</button>
+              <button class="secondary small" id="btn-capitalize-titles" type="button">Capitalize Titles</button>
               ${
                 hasPlaceholderAuthors
                   ? `<button class="secondary small" id="btn-resolve-authors" type="button">Resolve Authors</button>`
@@ -1983,6 +2053,7 @@
             document.getElementById("manual-book-title")?.focus();
           }
         });
+        document.getElementById("btn-capitalize-titles").addEventListener("click", capitalizeTitlesInActiveTab);
         document.getElementById("btn-resolve-authors")?.addEventListener("click", resolveExistingBookAuthors);
         document.getElementById("btn-fetch-summaries")?.addEventListener("click", fetchMissingBookSummaries);
         document.getElementById("scan-collection-select").addEventListener("change", (e) => {
@@ -2017,6 +2088,7 @@
               <p class="sub">Type a movie title and optional details to organize your movie collections.</p>
             </div>
             <div class="btn-row">
+              <button class="secondary small" id="btn-capitalize-titles" type="button">Capitalize Titles</button>
               ${
                 hasPosters
                   ? `<button class="secondary small" id="btn-clear-posters" type="button">Clear Auto Posters</button>`
@@ -2056,6 +2128,7 @@
         document.getElementById("movie-title").addEventListener("keydown", (e) => {
           if (e.key === "Enter") addMovie();
         });
+        document.getElementById("btn-capitalize-titles").addEventListener("click", capitalizeTitlesInActiveTab);
         document.getElementById("btn-clear-posters")?.addEventListener("click", clearMoviePosters);
         document.getElementById("btn-manage-cols").addEventListener("click", openCollectionsModal);
       } else {
@@ -2070,7 +2143,10 @@
               <h2>Add Board Game Manually</h2>
               <p class="sub">Type a board game name along with player count, playtime, or collection.</p>
             </div>
-            <button class="secondary small" id="btn-manage-cols" type="button">+ Collections</button>
+            <div class="btn-row">
+              <button class="secondary small" id="btn-capitalize-titles" type="button">Capitalize Titles</button>
+              <button class="secondary small" id="btn-manage-cols" type="button">+ Collections</button>
+            </div>
           </div>
           <div class="form-grid">
             <input type="text" id="game-title" placeholder="Board game name *" />
@@ -2097,6 +2173,7 @@
         document.getElementById("game-title").addEventListener("keydown", (e) => {
           if (e.key === "Enter") addGame();
         });
+        document.getElementById("btn-capitalize-titles").addEventListener("click", capitalizeTitlesInActiveTab);
         document.getElementById("btn-manage-cols").addEventListener("click", openCollectionsModal);
       }
     }
