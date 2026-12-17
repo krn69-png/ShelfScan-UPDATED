@@ -311,6 +311,51 @@
       background: #fffdf9;
     }
 
+    .author-panel {
+      background: linear-gradient(135deg, #fbf4ea 0%, #f5e7d3 100%);
+      border: 1px solid #d9c2a4;
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+
+    .author-controls {
+      display: grid;
+      grid-template-columns: minmax(200px, 1fr) minmax(220px, 1fr) auto;
+      gap: 10px;
+      margin-top: 10px;
+      align-items: center;
+    }
+
+    @media (max-width: 780px) {
+      .author-controls { grid-template-columns: 1fr; }
+    }
+
+    .author-matches {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(184, 83, 27, 0.18);
+    }
+
+    .author-match-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .author-chip {
+      background: #fffdf9;
+      border: 1px solid #d7be9e;
+      border-radius: 10px;
+      padding: 6px 11px;
+      font-size: 0.84rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
     .picker-panel {
       background: linear-gradient(135deg, #fdf5ea 0%, #f7e9d6 100%);
       border: 1px solid #dec7ab;
@@ -731,6 +776,7 @@
     </nav>
 
     <section class="panel" id="add-panel"></section>
+    <section class="author-panel" id="author-panel"></section>
     <section class="picker-panel" id="picker-panel"></section>
     <div class="shelf-tabs" id="shelf-tabs"></div>
 
@@ -835,6 +881,8 @@
     let state = loadLocalState();
     let activeMedia = "books";
     let activeShelf = "ALL";
+    let selectedAuthorFilter = "";
+    let authorSearchQuery = "";
     let scanTargetCollection = "AUTO";
     let showManualBookBox = false;
     let pendingFailedIsbn = "";
@@ -960,6 +1008,195 @@
         .replaceAll('"', "&quot;");
     }
 
+    function normalizeAuthorName(rawAuthor) {
+      const clean = String(rawAuthor || "").trim();
+      if (!clean || clean.toLowerCase() === "see open library record") {
+        return "Unknown Author";
+      }
+      return clean;
+    }
+
+    function getAuthorMap() {
+      const map = new Map();
+      for (const book of state.books || []) {
+        const authorLabel = normalizeAuthorName(book.authors);
+        const parts = authorLabel
+          .split(",")
+          .map((p) => p.trim())
+          .filter(Boolean);
+        const namesToIndex = parts.length > 1 ? parts : [authorLabel];
+
+        for (const name of namesToIndex) {
+          if (!map.has(name)) map.set(name, []);
+          map.get(name).push(book);
+        }
+      }
+      return map;
+    }
+
+    function getBooksByAuthor(authorName) {
+      const target = String(authorName || "").trim().toLowerCase();
+      if (!target) return [];
+      return (state.books || []).filter((book) => {
+        const label = normalizeAuthorName(book.authors).toLowerCase();
+        return label === target || label.split(",").map((p) => p.trim()).includes(target);
+      });
+    }
+
+    function renderAuthorPanel() {
+      const panel = document.getElementById("author-panel");
+      if (activeMedia !== "books") {
+        panel.style.display = "none";
+        panel.innerHTML = "";
+        return;
+      }
+
+      panel.style.display = "block";
+      const authorMap = getAuthorMap();
+      const sortedAuthors = Array.from(authorMap.entries()).sort((a, b) => {
+        if (b[1].length !== a[1].length) return b[1].length - a[1].length;
+        return a[0].localeCompare(b[0]);
+      });
+
+      const q = authorSearchQuery.trim().toLowerCase();
+      const filteredAuthors = q
+        ? sortedAuthors.filter(([name, books]) =>
+            name.toLowerCase().includes(q) ||
+            books.some((b) => (b.title || "").toLowerCase().includes(q))
+          )
+        : sortedAuthors;
+
+      const dropdownOptions = [
+        `<option value="">Select an author (${sortedAuthors.length} total)...</option>`,
+        ...sortedAuthors.map(
+          ([name, books]) =>
+            `<option value="${escapeHtml(name)}"${selectedAuthorFilter === name ? " selected" : ""}>${escapeHtml(name)} (${books.length})</option>`
+        )
+      ].join("");
+
+      const activeAuthor =
+        selectedAuthorFilter ||
+        (q && filteredAuthors.length === 1 ? filteredAuthors[0][0] : "");
+
+      const matchedBooks = activeAuthor ? getBooksByAuthor(activeAuthor) : [];
+
+      let matchesHtml = "";
+      if (activeAuthor) {
+        matchesHtml = `
+          <div class="author-matches">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;">
+              <strong>Books by ${escapeHtml(activeAuthor)} (${matchedBooks.length})</strong>
+              <span class="sub">Showing matching books below</span>
+            </div>
+            <div class="author-match-list">
+              ${matchedBooks
+                .map(
+                  (b) => `
+                  <div class="author-chip">
+                    <span><strong>${escapeHtml(b.title)}</strong>${b.year ? ` (${escapeHtml(b.year)})` : ""}</span>
+                    <button class="secondary small" data-author-edit-id="${escapeHtml(b.id)}" type="button">Edit</button>
+                  </div>
+                `
+                )
+                .join("")}
+            </div>
+          </div>
+        `;
+      } else if (q) {
+        const previewAuthors = filteredAuthors.slice(0, 12);
+        matchesHtml = `
+          <div class="author-matches">
+            <strong>Matching Authors (${filteredAuthors.length})</strong>
+            <div class="author-match-list">
+              ${
+                previewAuthors.length
+                  ? previewAuthors
+                      .map(
+                        ([name, books]) => `
+                        <button class="picker-btn" data-pick-author="${escapeHtml(name)}" type="button">
+                          ${escapeHtml(name)} (${books.length})
+                        </button>
+                      `
+                      )
+                      .join("")
+                  : `<span class="sub">No authors match "${escapeHtml(authorSearchQuery)}".</span>`
+              }
+            </div>
+          </div>
+        `;
+      }
+
+      panel.innerHTML = `
+        <div class="panel-header">
+          <div>
+            <h2>Browse by Author</h2>
+            <p class="sub">Pick an author from the list or search an author name to see every book you have by them.</p>
+          </div>
+          ${
+            selectedAuthorFilter || authorSearchQuery
+              ? `<button class="secondary small" id="btn-clear-author-filter" type="button">Clear Author Filter</button>`
+              : ""
+          }
+        </div>
+
+        <div class="author-controls">
+          <select id="author-select" aria-label="Select an author">${dropdownOptions}</select>
+          <input type="search" id="author-search-input" value="${escapeHtml(authorSearchQuery)}" placeholder="Search author name (e.g. Wambaugh, Chambers)..." />
+          <button class="secondary small" id="btn-show-multi-authors" type="button">Multi-Book Authors</button>
+        </div>
+        ${matchesHtml}
+      `;
+
+      panel.querySelector("#author-select").addEventListener("change", (e) => {
+        selectedAuthorFilter = e.target.value;
+        renderAuthorPanel();
+        renderCatalogGrid();
+      });
+
+      panel.querySelector("#author-search-input").addEventListener("input", (e) => {
+        authorSearchQuery = e.target.value;
+        if (selectedAuthorFilter && selectedAuthorFilter.toLowerCase() !== authorSearchQuery.trim().toLowerCase()) {
+          selectedAuthorFilter = "";
+        }
+        renderAuthorPanel();
+        renderCatalogGrid();
+      });
+
+      panel.querySelector("#btn-clear-author-filter")?.addEventListener("click", () => {
+        selectedAuthorFilter = "";
+        authorSearchQuery = "";
+        renderAuthorPanel();
+        renderCatalogGrid();
+      });
+
+      panel.querySelector("#btn-show-multi-authors").addEventListener("click", () => {
+        const multi = sortedAuthors.filter(([, books]) => books.length > 1);
+        if (multi.length === 0) {
+          setStatus("No authors with 2+ books yet.", "");
+          return;
+        }
+        selectedAuthorFilter = multi[0][0];
+        renderAuthorPanel();
+        renderCatalogGrid();
+        setStatus(
+          `Top multi-book authors: ${multi.slice(0, 5).map(([n, b]) => `${n} (${b.length})`).join(", ")}.`,
+          "ok"
+        );
+      });
+
+      panel.querySelectorAll("[data-pick-author]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectedAuthorFilter = btn.dataset.pickAuthor;
+          renderAuthorPanel();
+          renderCatalogGrid();
+        });
+      });
+
+      panel.querySelectorAll("[data-author-edit-id]").forEach((btn) => {
+        btn.addEventListener("click", () => openEditModal(btn.dataset.authorEditId));
+      });
+    }
+
     const MINOR_WORDS = new Set([
       "a", "an", "and", "as", "at", "but", "by", "for", "from",
       "in", "into", "nor", "of", "on", "onto", "or", "over",
@@ -977,12 +1214,10 @@
           const isLast = idx === words.length - 1;
           const prevEndsWithBreak = idx > 0 && /[:—–-]$/.test(words[idx - 1]);
 
-          // Preserve short all-caps words/acronyms (2-4 letters) like WWII, US, TV
           if (/^[A-Z0-9]{2,4}$/.test(word) && !/^[0-9]+$/.test(word)) {
             return word;
           }
 
-          // Handle hyphenated segments like "Co-op" or "Sci-Fi"
           return word
             .split("-")
             .map((part, partIdx) => {
@@ -1016,10 +1251,7 @@
         }
       });
 
-      const label =
-        activeMedia === "games"
-          ? "board games"
-          : activeMedia;
+      const label = activeMedia === "games" ? "board games" : activeMedia;
 
       if (changed > 0) {
         persistAndRender();
@@ -2231,6 +2463,21 @@
 
       let items = [...(state[activeMedia] || [])];
 
+      if (activeMedia === "books") {
+        if (selectedAuthorFilter) {
+          const targetAuthor = selectedAuthorFilter.toLowerCase();
+          items = items.filter((item) => {
+            const label = normalizeAuthorName(item.authors).toLowerCase();
+            return label === targetAuthor || label.split(",").map((p) => p.trim()).includes(targetAuthor);
+          });
+        } else if (authorSearchQuery.trim()) {
+          const aq = authorSearchQuery.trim().toLowerCase();
+          items = items.filter((item) =>
+            normalizeAuthorName(item.authors).toLowerCase().includes(aq)
+          );
+        }
+      }
+
       if (activeShelf === "UNCATEGORIZED") {
         items = items.filter((item) => !item.collections || item.collections.length === 0);
       } else if (activeShelf !== "ALL") {
@@ -2302,10 +2549,7 @@
             visual = item.cover
               ? `<img class="cover" src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.title)}" onerror="this.outerHTML='<div class=\\'cover\\'>📘</div>'" />`
               : `<div class="cover">📘</div>`;
-            const displayAuthor =
-              !item.authors || item.authors.trim().toLowerCase() === "see open library record"
-                ? "Unknown Author"
-                : item.authors;
+            const displayAuthor = normalizeAuthorName(item.authors);
             subtitle = escapeHtml(displayAuthor);
             meta = [
               item.year ? `Year: ${escapeHtml(item.year)}` : "",
@@ -2627,6 +2871,8 @@
             }
           };
           activeShelf = "ALL";
+          selectedAuthorFilter = "";
+          authorSearchQuery = "";
           selectedBulkIds.clear();
           selectedBulkCols.clear();
           pickedItem = null;
@@ -2695,6 +2941,7 @@
 
       renderStats();
       renderAddPanel();
+      renderAuthorPanel();
       renderPickerPanel();
       renderShelfTabs();
       renderStatusFilter();
@@ -2709,6 +2956,8 @@
         }
         activeMedia = btn.dataset.media;
         activeShelf = "ALL";
+        selectedAuthorFilter = "";
+        authorSearchQuery = "";
         selectedBulkIds.clear();
         selectedBulkCols.clear();
         pickedItem = null;
