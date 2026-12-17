@@ -653,6 +653,14 @@
     .modal h3 { margin: 0 0 12px; }
     .field { margin-bottom: 12px; }
     .field label { display: block; font-size: 0.84rem; font-weight: 600; margin-bottom: 4px; }
+    .field-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .field-label-row label { margin-bottom: 0; }
 
     .check-list {
       display: grid;
@@ -748,6 +756,14 @@
       <div class="field">
         <label>Collections</label>
         <div class="check-list" id="edit-collections-list"></div>
+      </div>
+      <div class="field" id="edit-summary-wrap" style="display: none;">
+        <div class="field-label-row">
+          <label for="edit-summary">Summary</label>
+          <button class="secondary small" id="btn-fetch-single-summary" type="button">Fetch Summary</button>
+        </div>
+        <textarea id="edit-summary" rows="4" placeholder="Book summary / synopsis..."></textarea>
+        <div id="edit-summary-status" class="status-msg" style="margin-top: 4px; font-size: 0.8rem;"></div>
       </div>
       <div class="field">
         <label for="edit-notes">Notes</label>
@@ -1021,6 +1037,13 @@
       return "";
     }
 
+    function extractOlDescription(desc) {
+      if (!desc) return "";
+      if (typeof desc === "string") return desc.trim();
+      if (typeof desc === "object" && typeof desc.value === "string") return desc.value.trim();
+      return "";
+    }
+
     async function fetchBookByIsbn(rawIsbn) {
       const clean = normalizeIsbnCandidate(rawIsbn);
       if (clean.length !== 10 && clean.length !== 13) {
@@ -1047,7 +1070,7 @@
               pages: Number(info.pageCount) || 0,
               cover: thumb.replace(/^http:\/\//i, "https://"),
               categories: Array.isArray(info.categories) ? info.categories : [],
-              description: info.description || ""
+              description: (info.description || "").trim()
             };
           }
         }
@@ -1057,13 +1080,19 @@
       if (olRes.ok) {
         const ol = await olRes.json();
         let resolvedAuthors = await resolveOpenLibraryAuthorNames(ol.authors);
+        let desc = extractOlDescription(ol.description);
 
-        if (resolvedAuthors.length === 0 && ol.works?.[0]?.key) {
+        if ((resolvedAuthors.length === 0 || !desc) && ol.works?.[0]?.key) {
           try {
             const workRes = await fetch(`https://openlibrary.org${ol.works[0].key}.json`);
             if (workRes.ok) {
               const workData = await workRes.json();
-              resolvedAuthors = await resolveOpenLibraryAuthorNames(workData.authors);
+              if (resolvedAuthors.length === 0) {
+                resolvedAuthors = await resolveOpenLibraryAuthorNames(workData.authors);
+              }
+              if (!desc) {
+                desc = extractOlDescription(workData.description);
+              }
             }
           } catch {}
         }
@@ -1081,11 +1110,84 @@
           pages: Number(ol.number_of_pages) || 0,
           cover: `https://covers.openlibrary.org/b/isbn/${encodeURIComponent(clean)}-M.jpg`,
           categories: Array.isArray(ol.subjects) ? ol.subjects.slice(0, 5) : [],
-          description: typeof ol.description === "string" ? ol.description : (ol.description?.value || "")
+          description: desc
         };
       }
 
       throw new Error(`No book metadata found for ISBN ${clean}.`);
+    }
+
+    async function fetchSummaryForBook(book) {
+      if (book.isbn) {
+        try {
+          const meta = await fetchBookByIsbn(book.isbn);
+          if (meta.description) return meta.description;
+        } catch {}
+      }
+
+      if (book.title) {
+        const qParts = [`intitle:${book.title}`];
+        if (book.authors && book.authors !== "Unknown Author") {
+          qParts.push(`inauthor:${book.authors.split(",")[0].trim()}`);
+        }
+        try {
+          const res = await fetch(
+            `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(qParts.join("+"))}&maxResults=1`
+          );
+          if (res.ok) {
+            const data = await res.json();
+            const desc = (data?.items?.[0]?.volumeInfo?.description || "").trim();
+            if (desc) return desc;
+          }
+        } catch {}
+
+        try {
+          const olSearch = await fetch(
+            `https://openlibrary.org/search.json?title=${encodeURIComponent(book.title)}&limit=1`
+          );
+          if (olSearch.ok) {
+            const data = await olSearch.json();
+            const workKey = data?.docs?.[0]?.key;
+            if (workKey) {
+              const workRes = await fetch(`https://openlibrary.org${workKey}.json`);
+              if (workRes.ok) {
+                const workData = await workRes.json();
+                const desc = extractOlDescription(workData.description);
+                if (desc) return desc;
+              }
+            }
+          }
+        } catch {}
+      }
+
+      return "";
+    }
+
+    async function fetchMissingBookSummaries() {
+      const targets = state.books.filter((b) => !(b.summary || "").trim());
+      if (targets.length === 0) {
+        setStatus("All books already have summaries.", "ok");
+        return;
+      }
+
+      setStatus(`Fetching summaries for ${targets.length} book(s)...`, "");
+      let updated = 0;
+
+      for (const book of targets) {
+        const summary = await fetchSummaryForBook(book);
+        if (summary) {
+          book.summary = summary;
+          updated++;
+        }
+      }
+
+      persistAndRender();
+      setStatus(
+        updated > 0
+          ? `Added summaries for ${updated} of ${targets.length} book(s).`
+          : "No online summaries were found for those books.",
+        updated > 0 ? "ok" : ""
+      );
     }
 
     async function resolveExistingBookAuthors() {
@@ -1163,7 +1265,7 @@
 
     async function addBookFromIsbn(isbnInput) {
       const cleaned = normalizeIsbnCandidate(isbnInput);
-      setStatus("Looking up book details and author...", "");
+      setStatus("Looking up book details, author, and summary...", "");
       try {
         const meta = await fetchBookByIsbn(cleaned);
         const existingIdx = state.books.findIndex((b) => b.isbn === meta.isbn);
@@ -1180,6 +1282,9 @@
           if (!state.books[existingIdx].authors || state.books[existingIdx].authors === "See Open Library record") {
             state.books[existingIdx].authors = meta.authors;
           }
+          if (!state.books[existingIdx].summary && meta.description) {
+            state.books[existingIdx].summary = meta.description;
+          }
           persistAndRender();
           setStatus(`"${meta.title}" is already in your catalog — updated details.`, "ok");
           return;
@@ -1195,6 +1300,7 @@
           cover: meta.cover,
           status: "Unread",
           collections: chosenCollections,
+          summary: meta.description || "",
           notes: "",
           createdAt: Date.now()
         };
@@ -1249,6 +1355,9 @@
             if (detected.length > 0 && document.getElementById("manual-book-collection")) {
               document.getElementById("manual-book-collection").value = detected[0];
             }
+            if (info.description && document.getElementById("manual-book-summary")) {
+              document.getElementById("manual-book-summary").value = info.description.trim();
+            }
             setStatus(`Found match: "${info.title}". Review fields and click Save Book.`, "ok");
             return;
           }
@@ -1267,6 +1376,7 @@
       const isbn = normalizeIsbnCandidate(document.getElementById("manual-book-isbn")?.value || "");
       const status = document.getElementById("manual-book-status")?.value || "Unread";
       const col = document.getElementById("manual-book-collection")?.value || "";
+      const summary = document.getElementById("manual-book-summary")?.value.trim() || "";
       const notes = document.getElementById("manual-book-notes")?.value.trim() || "";
 
       if (!title) {
@@ -1286,6 +1396,7 @@
           : "",
         status,
         collections: col ? [col] : [],
+        summary,
         notes,
         createdAt: Date.now()
       };
@@ -1768,6 +1879,7 @@
           const a = (b.authors || "").trim().toLowerCase();
           return !a || a === "see open library record" || a === "unknown author";
         });
+        const hasMissingSummaries = state.books.some((b) => !(b.summary || "").trim());
 
         const colOptions = [
           `<option value="AUTO"${scanTargetCollection === "AUTO" ? " selected" : ""}>Auto-Detect from Book Info</option>`,
@@ -1796,6 +1908,11 @@
                   ? `<button class="secondary small" id="btn-resolve-authors" type="button">Resolve Authors</button>`
                   : ""
               }
+              ${
+                hasMissingSummaries
+                  ? `<button class="secondary small" id="btn-fetch-summaries" type="button">Fetch Summaries</button>`
+                  : ""
+              }
               <button class="secondary small" id="btn-manage-cols" type="button">+ Collections</button>
               <input type="file" id="photo-barcode-input" accept="image/*" capture="environment" hidden />
             </div>
@@ -1821,7 +1938,7 @@
 
           <div id="manual-book-box" class="fallback-box" style="display: ${showManualBookBox ? "block" : "none"};">
             <h3>Manual / Fallback Book Entry</h3>
-            <p class="sub">Use this when an ISBN isn't found or a book has no barcode. Enter Title and Author, pick a collection, and add notes.</p>
+            <p class="sub">Use this when an ISBN isn't found or a book has no barcode. Enter Title and Author, pick a collection, and add summary or notes.</p>
             <div class="form-grid">
               <input type="text" id="manual-book-title" placeholder="Book title *" />
               <input type="text" id="manual-book-author" placeholder="Author(s) *" />
@@ -1836,6 +1953,9 @@
               <input type="text" id="manual-book-isbn" value="${escapeHtml(pendingFailedIsbn)}" placeholder="ISBN if known (optional)" />
             </div>
             <div class="field" style="margin-top: 10px; margin-bottom: 10px;">
+              <textarea id="manual-book-summary" rows="2" placeholder="Summary / synopsis (optional — auto-fills when using lookup)..."></textarea>
+            </div>
+            <div class="field" style="margin-bottom: 10px;">
               <textarea id="manual-book-notes" rows="2" placeholder="Notes (e.g. 'Old hardcover from basement', 'Kids shelf', edition info)..."></textarea>
             </div>
             <div class="btn-row">
@@ -1864,6 +1984,7 @@
           }
         });
         document.getElementById("btn-resolve-authors")?.addEventListener("click", resolveExistingBookAuthors);
+        document.getElementById("btn-fetch-summaries")?.addEventListener("click", fetchMissingBookSummaries);
         document.getElementById("scan-collection-select").addEventListener("change", (e) => {
           scanTargetCollection = e.target.value;
         });
@@ -2051,6 +2172,7 @@
             item.director,
             item.players,
             item.isbn,
+            item.summary,
             item.notes,
             ...(item.collections || [])
           ]
@@ -2209,6 +2331,20 @@
       document.getElementById("edit-modal-title").textContent = `Edit: ${item.title}`;
       document.getElementById("edit-notes").value = item.notes || "";
 
+      const summaryWrap = document.getElementById("edit-summary-wrap");
+      const summaryEl = document.getElementById("edit-summary");
+      const summaryStatus = document.getElementById("edit-summary-status");
+      if (activeMedia === "books") {
+        summaryWrap.style.display = "block";
+        summaryEl.value = item.summary || "";
+        summaryStatus.textContent = "";
+        summaryStatus.className = "status-msg";
+      } else {
+        summaryWrap.style.display = "none";
+        summaryEl.value = "";
+        summaryStatus.textContent = "";
+      }
+
       const statusOptions =
         activeMedia === "books"
           ? ["Unread", "Reading", "Read"]
@@ -2295,6 +2431,7 @@
       if (activeMedia === "books") {
         item.authors = document.getElementById("edit-authors").value.trim();
         item.pages = Number(document.getElementById("edit-pages").value) || 0;
+        item.summary = document.getElementById("edit-summary").value.trim();
       } else if (activeMedia === "movies") {
         item.director = document.getElementById("edit-director").value.trim();
         item.format = document.getElementById("edit-format").value.trim();
@@ -2353,14 +2490,27 @@
 
     function exportCsv() {
       const items = state[activeMedia] || [];
-      const rows = [["Title", "Status", "Collections", "Notes"]];
+      const rows =
+        activeMedia === "books"
+          ? [["Title", "Status", "Collections", "Summary", "Notes"]]
+          : [["Title", "Status", "Collections", "Notes"]];
       items.forEach((item) => {
-        rows.push([
-          item.title || "",
-          item.status || "",
-          (item.collections || []).join("; "),
-          item.notes || ""
-        ]);
+        if (activeMedia === "books") {
+          rows.push([
+            item.title || "",
+            item.status || "",
+            (item.collections || []).join("; "),
+            item.summary || "",
+            item.notes || ""
+          ]);
+        } else {
+          rows.push([
+            item.title || "",
+            item.status || "",
+            (item.collections || []).join("; "),
+            item.notes || ""
+          ]);
+        }
       });
       const csv = rows
         .map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(","))
@@ -2518,6 +2668,34 @@
       document.getElementById("edit-modal").classList.remove("open");
     });
     document.getElementById("btn-save-edit").addEventListener("click", saveEditModal);
+
+    document.getElementById("btn-fetch-single-summary").addEventListener("click", async () => {
+      const item = (state.books || []).find((x) => x.id === editingId);
+      if (!item) return;
+      const statusEl = document.getElementById("edit-summary-status");
+      const btn = document.getElementById("btn-fetch-single-summary");
+      statusEl.textContent = "Searching Google Books & Open Library...";
+      statusEl.className = "status-msg";
+      btn.disabled = true;
+
+      const tempBook = {
+        ...item,
+        title: document.getElementById("edit-title")?.value.trim() || item.title,
+        authors: document.getElementById("edit-authors")?.value.trim() || item.authors
+      };
+
+      const summary = await fetchSummaryForBook(tempBook);
+      btn.disabled = false;
+
+      if (summary) {
+        document.getElementById("edit-summary").value = summary;
+        statusEl.textContent = "Summary found! Click Save Changes to keep it.";
+        statusEl.className = "status-msg ok";
+      } else {
+        statusEl.textContent = "No online summary found for this book — you can type one manually.";
+        statusEl.className = "status-msg err";
+      }
+    });
 
     document.getElementById("btn-close-collections").addEventListener("click", () => {
       document.getElementById("collections-modal").classList.remove("open");
