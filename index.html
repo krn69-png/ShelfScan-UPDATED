@@ -311,7 +311,6 @@
       background: #fffdf9;
     }
 
-    /* Random Picker Section Box */
     .picker-panel {
       background: linear-gradient(135deg, #fdf5ea 0%, #f7e9d6 100%);
       border: 1px solid #dec7ab;
@@ -413,7 +412,6 @@
       margin-bottom: 4px;
     }
 
-    /* Bulk Assign Bar */
     .bulk-bar {
       background: #f9ecda;
       border: 1px solid #d8b892;
@@ -546,14 +544,8 @@
       transition: border-color 0.15s ease, background 0.15s ease;
     }
 
-    .card.bulk-selectable {
-      cursor: pointer;
-    }
-
-    .card.bulk-selected {
-      border: 2px solid var(--accent);
-      background: #fff7ed;
-    }
+    .card.bulk-selectable { cursor: pointer; }
+    .card.bulk-selected { border: 2px solid var(--accent); background: #fff7ed; }
 
     .card-top {
       display: flex;
@@ -731,9 +723,7 @@
     </nav>
 
     <section class="panel" id="add-panel"></section>
-
     <section class="picker-panel" id="picker-panel"></section>
-
     <div class="shelf-tabs" id="shelf-tabs"></div>
 
     <div class="toolbar">
@@ -748,11 +738,9 @@
     </div>
 
     <div id="bulk-bar-wrap"></div>
-
     <div id="catalog-grid" class="grid"></div>
   </div>
 
-  <!-- Edit / Collections Modal -->
   <div class="modal-backdrop" id="edit-modal">
     <div class="modal">
       <h3 id="edit-modal-title">Edit Item</h3>
@@ -772,7 +760,6 @@
     </div>
   </div>
 
-  <!-- Manage Collections Modal -->
   <div class="modal-backdrop" id="collections-modal">
     <div class="modal">
       <h3 id="collections-modal-title">Manage Collections</h3>
@@ -844,16 +831,16 @@
     let supabaseClient = null;
     let syncTimer = null;
 
-    // Bulk Assign State
     let bulkMode = false;
     let selectedBulkIds = new Set();
     let selectedBulkCols = new Set();
 
-    // Random Picker State
     let pickedItem = null;
     let pickedFromLabel = "";
     let lastPickerCollection = "ALL";
     let pickerOnlyFresh = false;
+
+    const authorNameCache = new Map();
 
     if (window.supabase && SUPABASE_CONFIG.url && SUPABASE_CONFIG.publishableKey) {
       supabaseClient = window.supabase.createClient(
@@ -991,6 +978,49 @@
       return cleaned;
     }
 
+    async function resolveOpenLibraryAuthorNames(authorRefs) {
+      if (!Array.isArray(authorRefs) || authorRefs.length === 0) return [];
+      const names = [];
+
+      for (const ref of authorRefs) {
+        const key = typeof ref === "string" ? ref : ref?.key || "";
+        if (!key) continue;
+        const normalizedKey = key.startsWith("/") ? key : `/authors/${key}`;
+
+        if (authorNameCache.has(normalizedKey)) {
+          const cached = authorNameCache.get(normalizedKey);
+          if (cached) names.push(cached);
+          continue;
+        }
+
+        try {
+          const res = await fetch(`https://openlibrary.org${normalizedKey}.json`);
+          if (res.ok) {
+            const aData = await res.json();
+            const resolvedName = (aData?.name || aData?.personal_name || "").trim();
+            authorNameCache.set(normalizedKey, resolvedName);
+            if (resolvedName) names.push(resolvedName);
+          }
+        } catch {}
+      }
+
+      return Array.from(new Set(names));
+    }
+
+    async function lookupAuthorsByIsbnFallback(isbn) {
+      try {
+        const res = await fetch(`https://openlibrary.org/search.json?isbn=${encodeURIComponent(isbn)}&limit=1`);
+        if (res.ok) {
+          const data = await res.json();
+          const doc = data?.docs?.[0];
+          if (Array.isArray(doc?.author_name) && doc.author_name.length > 0) {
+            return doc.author_name.join(", ");
+          }
+        }
+      } catch {}
+      return "";
+    }
+
     async function fetchBookByIsbn(rawIsbn) {
       const clean = normalizeIsbnCandidate(rawIsbn);
       if (clean.length !== 10 && clean.length !== 13) {
@@ -1004,10 +1034,15 @@
           if (data.totalItems > 0 && data.items[0].volumeInfo) {
             const info = data.items[0].volumeInfo;
             const thumb = info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || "";
+            const authorStr =
+              Array.isArray(info.authors) && info.authors.length > 0
+                ? info.authors.join(", ")
+                : (await lookupAuthorsByIsbnFallback(clean)) || "Unknown Author";
+
             return {
               isbn: clean,
               title: info.title || "Untitled Book",
-              authors: Array.isArray(info.authors) ? info.authors.join(", ") : "Unknown Author",
+              authors: authorStr,
               year: (info.publishedDate || "").slice(0, 4),
               pages: Number(info.pageCount) || 0,
               cover: thumb.replace(/^http:\/\//i, "https://"),
@@ -1021,10 +1056,27 @@
       const olRes = await fetch(`https://openlibrary.org/isbn/${encodeURIComponent(clean)}.json`);
       if (olRes.ok) {
         const ol = await olRes.json();
+        let resolvedAuthors = await resolveOpenLibraryAuthorNames(ol.authors);
+
+        if (resolvedAuthors.length === 0 && ol.works?.[0]?.key) {
+          try {
+            const workRes = await fetch(`https://openlibrary.org${ol.works[0].key}.json`);
+            if (workRes.ok) {
+              const workData = await workRes.json();
+              resolvedAuthors = await resolveOpenLibraryAuthorNames(workData.authors);
+            }
+          } catch {}
+        }
+
+        const authorStr =
+          resolvedAuthors.length > 0
+            ? resolvedAuthors.join(", ")
+            : (await lookupAuthorsByIsbnFallback(clean)) || "Unknown Author";
+
         return {
           isbn: clean,
           title: ol.title || "Untitled Book",
-          authors: "See Open Library record",
+          authors: authorStr,
           year: (ol.publish_date || "").match(/\d{4}/)?.[0] || "",
           pages: Number(ol.number_of_pages) || 0,
           cover: `https://covers.openlibrary.org/b/isbn/${encodeURIComponent(clean)}-M.jpg`,
@@ -1034,6 +1086,60 @@
       }
 
       throw new Error(`No book metadata found for ISBN ${clean}.`);
+    }
+
+    async function resolveExistingBookAuthors() {
+      const targets = state.books.filter((b) => {
+        const a = (b.authors || "").trim().toLowerCase();
+        return !a || a === "see open library record" || a === "unknown author";
+      });
+
+      if (targets.length === 0) {
+        setStatus("All books already have author names.", "ok");
+        return;
+      }
+
+      setStatus(`Looking up authors for ${targets.length} book(s)...`, "");
+      let updated = 0;
+
+      for (const book of targets) {
+        let foundAuthor = "";
+        if (book.isbn) {
+          try {
+            const meta = await fetchBookByIsbn(book.isbn);
+            if (meta.authors && meta.authors !== "Unknown Author") {
+              foundAuthor = meta.authors;
+            }
+          } catch {}
+        }
+        if (!foundAuthor && book.title) {
+          try {
+            const res = await fetch(
+              `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent("intitle:" + book.title)}&maxResults=1`
+            );
+            if (res.ok) {
+              const data = await res.json();
+              const authors = data?.items?.[0]?.volumeInfo?.authors;
+              if (Array.isArray(authors) && authors.length > 0) {
+                foundAuthor = authors.join(", ");
+              }
+            }
+          } catch {}
+        }
+
+        if (foundAuthor) {
+          book.authors = foundAuthor;
+          updated++;
+        }
+      }
+
+      persistAndRender();
+      setStatus(
+        updated > 0
+          ? `Updated author names for ${updated} book(s).`
+          : "Could not find matching authors automatically for those entries.",
+        updated > 0 ? "ok" : ""
+      );
     }
 
     function openManualBookFallback(failedIsbn = "", reasonText = "") {
@@ -1057,7 +1163,7 @@
 
     async function addBookFromIsbn(isbnInput) {
       const cleaned = normalizeIsbnCandidate(isbnInput);
-      setStatus("Looking up book details...", "");
+      setStatus("Looking up book details and author...", "");
       try {
         const meta = await fetchBookByIsbn(cleaned);
         const existingIdx = state.books.findIndex((b) => b.isbn === meta.isbn);
@@ -1071,8 +1177,11 @@
         if (existingIdx >= 0) {
           const mergedCols = Array.from(new Set([...(state.books[existingIdx].collections || []), ...chosenCollections]));
           state.books[existingIdx].collections = mergedCols;
+          if (!state.books[existingIdx].authors || state.books[existingIdx].authors === "See Open Library record") {
+            state.books[existingIdx].authors = meta.authors;
+          }
           persistAndRender();
-          setStatus(`"${meta.title}" is already in your catalog — updated collections.`, "ok");
+          setStatus(`"${meta.title}" is already in your catalog — updated details.`, "ok");
           return;
         }
 
@@ -1094,7 +1203,7 @@
         showManualBookBox = false;
         pendingFailedIsbn = "";
         persistAndRender();
-        setStatus(`Added "${newBook.title}" (${newBook.isbn}).`, "ok");
+        setStatus(`Added "${newBook.title}" by ${newBook.authors}.`, "ok");
       } catch (err) {
         openManualBookFallback(
           cleaned,
@@ -1244,7 +1353,7 @@
         }
 
         setStatus("Camera active — point at the book's barcode.", "ok");
-      } catch (err) {
+      } catch {
         setStatus("Live camera blocked or unavailable. Use 'Scan from Photo', enter ISBN, or add manually.", "err");
       }
     }
@@ -1655,6 +1764,11 @@
       const cols = state.collections[activeMedia] || [];
 
       if (activeMedia === "books") {
+        const hasPlaceholderAuthors = state.books.some((b) => {
+          const a = (b.authors || "").trim().toLowerCase();
+          return !a || a === "see open library record" || a === "unknown author";
+        });
+
         const colOptions = [
           `<option value="AUTO"${scanTargetCollection === "AUTO" ? " selected" : ""}>Auto-Detect from Book Info</option>`,
           `<option value="NONE"${scanTargetCollection === "NONE" ? " selected" : ""}>Leave Uncategorized</option>`,
@@ -1677,6 +1791,11 @@
               <button class="secondary" id="btn-stop-cam" type="button" style="display: none;">Stop Camera</button>
               <button class="secondary" id="btn-scan-photo" type="button">Scan from Photo</button>
               <button class="secondary" id="btn-toggle-manual-book" type="button">${showManualBookBox ? "Hide Manual Entry" : "Add Manually"}</button>
+              ${
+                hasPlaceholderAuthors
+                  ? `<button class="secondary small" id="btn-resolve-authors" type="button">Resolve Authors</button>`
+                  : ""
+              }
               <button class="secondary small" id="btn-manage-cols" type="button">+ Collections</button>
               <input type="file" id="photo-barcode-input" accept="image/*" capture="environment" hidden />
             </div>
@@ -1744,6 +1863,7 @@
             document.getElementById("manual-book-title")?.focus();
           }
         });
+        document.getElementById("btn-resolve-authors")?.addEventListener("click", resolveExistingBookAuthors);
         document.getElementById("scan-collection-select").addEventListener("change", (e) => {
           scanTargetCollection = e.target.value;
         });
@@ -1983,7 +2103,11 @@
             visual = item.cover
               ? `<img class="cover" src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.title)}" onerror="this.outerHTML='<div class=\\'cover\\'>📘</div>'" />`
               : `<div class="cover">📘</div>`;
-            subtitle = escapeHtml(item.authors || "Unknown Author");
+            const displayAuthor =
+              !item.authors || item.authors.trim().toLowerCase() === "see open library record"
+                ? "Unknown Author"
+                : item.authors;
+            subtitle = escapeHtml(displayAuthor);
             meta = [
               item.year ? `Year: ${escapeHtml(item.year)}` : "",
               item.pages ? `${Number(item.pages)} pp.` : "",
