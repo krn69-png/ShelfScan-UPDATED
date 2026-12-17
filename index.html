@@ -8,8 +8,11 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
-      --bg: #f3ece1;
-      --bg-gradient: radial-gradient(circle at top left, #f8f2e8 0%, #efe5d5 100%);
+      --bg: #e7f1fa;
+      --bg-gradient:
+        radial-gradient(circle at 12% 8%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 42%),
+        radial-gradient(circle at 88% 14%, rgba(164, 208, 245, 0.55) 0%, rgba(164, 208, 245, 0) 45%),
+        linear-gradient(155deg, #f2f8fd 0%, #dfeefb 52%, #cfe4f7 100%);
       --surface: #fffcf7;
       --surface-alt: #f8f1e5;
       --surface-warm: #f4e8d6;
@@ -1008,24 +1011,82 @@
         .replaceAll('"', "&quot;");
     }
 
-    function normalizeAuthorName(rawAuthor) {
-      const clean = String(rawAuthor || "").trim();
-      if (!clean || clean.toLowerCase() === "see open library record") {
+    const SUFFIXES = new Set(["jr", "jr.", "sr", "sr.", "ii", "iii", "iv", "v", "phd", "md", "esq", "esq."]);
+
+    function formatSingleAuthorLastFirst(personStr) {
+      const clean = String(personStr || "").trim().replace(/\s+/g, " ");
+      if (!clean) return "";
+      const lower = clean.toLowerCase();
+      if (lower === "unknown author" || lower === "see open library record") {
         return "Unknown Author";
       }
-      return clean;
+
+      if (clean.includes(",")) {
+        return clean;
+      }
+
+      const parts = clean.split(" ");
+      if (parts.length === 1) return parts[0];
+
+      let suffix = "";
+      if (parts.length > 2 && SUFFIXES.has(parts[parts.length - 1].toLowerCase())) {
+        suffix = parts.pop();
+      }
+
+      const lastName = parts.pop();
+      const firstAndMiddle = parts.join(" ");
+      const formatted = `${lastName}, ${firstAndMiddle}`;
+      return suffix ? `${formatted}, ${suffix}` : formatted;
+    }
+
+    function formatAuthorLastFirst(rawAuthor) {
+      const clean = String(rawAuthor || "").trim().replace(/\s+/g, " ");
+      if (!clean) return "Unknown Author";
+      const lower = clean.toLowerCase();
+      if (lower === "see open library record" || lower === "unknown author") {
+        return "Unknown Author";
+      }
+
+      const joinedParts = clean.split(/\s+(?:and|&)\s+|;\s*/i).filter(Boolean);
+      if (joinedParts.length > 1) {
+        return joinedParts.map((p) => formatSingleAuthorLastFirst(p)).join("; ");
+      }
+
+      const commaCount = (clean.match(/,/g) || []).length;
+      if (commaCount === 1 && !/,\s/.test(clean)) {
+        return clean
+          .split(",")
+          .map((p) => formatSingleAuthorLastFirst(p))
+          .join("; ");
+      }
+
+      if (commaCount >= 2 && !/^[A-Za-zÀ-ÿ.'-]+,\s+[A-Za-zÀ-ÿ.'-]+,\s+(?:Jr|Sr|II|III|IV|V|PhD|MD|Esq)\.?$/i.test(clean)) {
+        return clean
+          .split(",")
+          .map((p) => formatSingleAuthorLastFirst(p))
+          .join("; ");
+      }
+
+      return formatSingleAuthorLastFirst(clean);
+    }
+
+    function normalizeAuthorName(rawAuthor) {
+      return formatAuthorLastFirst(rawAuthor);
+    }
+
+    function splitAuthorsForIndex(authorLabel) {
+      const clean = normalizeAuthorName(authorLabel);
+      if (clean === "Unknown Author") return ["Unknown Author"];
+      return clean
+        .split(";")
+        .map((s) => s.trim())
+        .filter(Boolean);
     }
 
     function getAuthorMap() {
       const map = new Map();
       for (const book of state.books || []) {
-        const authorLabel = normalizeAuthorName(book.authors);
-        const parts = authorLabel
-          .split(",")
-          .map((p) => p.trim())
-          .filter(Boolean);
-        const namesToIndex = parts.length > 1 ? parts : [authorLabel];
-
+        const namesToIndex = splitAuthorsForIndex(book.authors);
         for (const name of namesToIndex) {
           if (!map.has(name)) map.set(name, []);
           map.get(name).push(book);
@@ -1037,10 +1098,9 @@
     function getBooksByAuthor(authorName) {
       const target = String(authorName || "").trim().toLowerCase();
       if (!target) return [];
-      return (state.books || []).filter((book) => {
-        const label = normalizeAuthorName(book.authors).toLowerCase();
-        return label === target || label.split(",").map((p) => p.trim()).includes(target);
-      });
+      return (state.books || []).filter((book) =>
+        splitAuthorsForIndex(book.authors).some((a) => a.toLowerCase() === target)
+      );
     }
 
     function renderAuthorPanel() {
@@ -1358,7 +1418,7 @@
           if (data.totalItems > 0 && data.items[0].volumeInfo) {
             const info = data.items[0].volumeInfo;
             const thumb = info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || "";
-            const authorStr =
+            const rawAuthorStr =
               Array.isArray(info.authors) && info.authors.length > 0
                 ? info.authors.join(", ")
                 : (await lookupAuthorsByIsbnFallback(clean)) || "Unknown Author";
@@ -1366,7 +1426,7 @@
             return {
               isbn: clean,
               title: info.title || "Untitled Book",
-              authors: authorStr,
+              authors: formatAuthorLastFirst(rawAuthorStr),
               year: (info.publishedDate || "").slice(0, 4),
               pages: Number(info.pageCount) || 0,
               cover: thumb.replace(/^http:\/\//i, "https://"),
@@ -1398,7 +1458,7 @@
           } catch {}
         }
 
-        const authorStr =
+        const rawAuthorStr =
           resolvedAuthors.length > 0
             ? resolvedAuthors.join(", ")
             : (await lookupAuthorsByIsbnFallback(clean)) || "Unknown Author";
@@ -1406,7 +1466,7 @@
         return {
           isbn: clean,
           title: ol.title || "Untitled Book",
-          authors: authorStr,
+          authors: formatAuthorLastFirst(rawAuthorStr),
           year: (ol.publish_date || "").match(/\d{4}/)?.[0] || "",
           pages: Number(ol.number_of_pages) || 0,
           cover: `https://covers.openlibrary.org/b/isbn/${encodeURIComponent(clean)}-M.jpg`,
@@ -1427,9 +1487,10 @@
       }
 
       if (book.title) {
+        const firstAuthor = splitAuthorsForIndex(book.authors)[0] || "";
         const qParts = [`intitle:${book.title}`];
-        if (book.authors && book.authors !== "Unknown Author") {
-          qParts.push(`inauthor:${book.authors.split(",")[0].trim()}`);
+        if (firstAuthor && firstAuthor !== "Unknown Author") {
+          qParts.push(`inauthor:${firstAuthor.replace(",", " ")}`);
         }
         try {
           const res = await fetch(
@@ -1492,57 +1553,66 @@
     }
 
     async function resolveExistingBookAuthors() {
-      const targets = state.books.filter((b) => {
-        const a = (b.authors || "").trim().toLowerCase();
-        return !a || a === "see open library record" || a === "unknown author";
-      });
+      setStatus("Resolving missing authors and formatting as Last, First...", "");
+      let resolvedCount = 0;
+      let formattedCount = 0;
 
-      if (targets.length === 0) {
-        setStatus("All books already have author names.", "ok");
-        return;
-      }
+      for (const book of state.books) {
+        const currentRaw = (book.authors || "").trim();
+        const isMissing =
+          !currentRaw ||
+          currentRaw.toLowerCase() === "see open library record" ||
+          currentRaw.toLowerCase() === "unknown author";
 
-      setStatus(`Looking up authors for ${targets.length} book(s)...`, "");
-      let updated = 0;
+        let candidate = currentRaw;
 
-      for (const book of targets) {
-        let foundAuthor = "";
-        if (book.isbn) {
-          try {
-            const meta = await fetchBookByIsbn(book.isbn);
-            if (meta.authors && meta.authors !== "Unknown Author") {
-              foundAuthor = meta.authors;
-            }
-          } catch {}
-        }
-        if (!foundAuthor && book.title) {
-          try {
-            const res = await fetch(
-              `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent("intitle:" + book.title)}&maxResults=1`
-            );
-            if (res.ok) {
-              const data = await res.json();
-              const authors = data?.items?.[0]?.volumeInfo?.authors;
-              if (Array.isArray(authors) && authors.length > 0) {
-                foundAuthor = authors.join(", ");
+        if (isMissing) {
+          let foundAuthor = "";
+          if (book.isbn) {
+            try {
+              const meta = await fetchBookByIsbn(book.isbn);
+              if (meta.authors && meta.authors !== "Unknown Author") {
+                foundAuthor = meta.authors;
               }
-            }
-          } catch {}
+            } catch {}
+          }
+          if (!foundAuthor && book.title) {
+            try {
+              const res = await fetch(
+                `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent("intitle:" + book.title)}&maxResults=1`
+              );
+              if (res.ok) {
+                const data = await res.json();
+                const authors = data?.items?.[0]?.volumeInfo?.authors;
+                if (Array.isArray(authors) && authors.length > 0) {
+                  foundAuthor = authors.join(", ");
+                }
+              }
+            } catch {}
+          }
+
+          if (foundAuthor) {
+            candidate = foundAuthor;
+            resolvedCount++;
+          }
         }
 
-        if (foundAuthor) {
-          book.authors = foundAuthor;
-          updated++;
+        const formatted = formatAuthorLastFirst(candidate);
+        if (formatted !== currentRaw) {
+          book.authors = formatted;
+          if (!isMissing) formattedCount++;
         }
       }
 
       persistAndRender();
-      setStatus(
-        updated > 0
-          ? `Updated author names for ${updated} book(s).`
-          : "Could not find matching authors automatically for those entries.",
-        updated > 0 ? "ok" : ""
-      );
+      if (resolvedCount > 0 || formattedCount > 0) {
+        setStatus(
+          `Resolved ${resolvedCount} missing author(s) and formatted ${formattedCount} name(s) as Last, First.`,
+          "ok"
+        );
+      } else {
+        setStatus("Authors are already resolved and formatted as Last, First.", "ok");
+      }
     }
 
     function openManualBookFallback(failedIsbn = "", reasonText = "") {
@@ -1582,6 +1652,8 @@
           state.books[existingIdx].collections = mergedCols;
           if (!state.books[existingIdx].authors || state.books[existingIdx].authors === "See Open Library record") {
             state.books[existingIdx].authors = meta.authors;
+          } else {
+            state.books[existingIdx].authors = formatAuthorLastFirst(state.books[existingIdx].authors);
           }
           if (!state.books[existingIdx].summary && meta.description) {
             state.books[existingIdx].summary = meta.description;
@@ -1595,7 +1667,7 @@
           id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
           isbn: meta.isbn,
           title: meta.title,
-          authors: meta.authors,
+          authors: formatAuthorLastFirst(meta.authors),
           year: meta.year,
           pages: meta.pages,
           cover: meta.cover,
@@ -1639,9 +1711,10 @@
           if (data.totalItems > 0 && data.items[0].volumeInfo) {
             const info = data.items[0].volumeInfo;
             document.getElementById("manual-book-title").value = info.title || titleQuery;
-            document.getElementById("manual-book-author").value = Array.isArray(info.authors)
+            const rawAuthor = Array.isArray(info.authors) && info.authors.length > 0
               ? info.authors.join(", ")
               : authorQuery;
+            document.getElementById("manual-book-author").value = rawAuthor ? formatAuthorLastFirst(rawAuthor) : "";
             if (!document.getElementById("manual-book-year").value && info.publishedDate) {
               document.getElementById("manual-book-year").value = info.publishedDate.slice(0, 4);
             }
@@ -1689,7 +1762,7 @@
         id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
         isbn,
         title,
-        authors: authors || "Unknown Author",
+        authors: formatAuthorLastFirst(authors),
         year,
         pages,
         cover: isbn && (isbn.length === 10 || isbn.length === 13)
@@ -2176,10 +2249,6 @@
       const cols = state.collections[activeMedia] || [];
 
       if (activeMedia === "books") {
-        const hasPlaceholderAuthors = state.books.some((b) => {
-          const a = (b.authors || "").trim().toLowerCase();
-          return !a || a === "see open library record" || a === "unknown author";
-        });
         const hasMissingSummaries = state.books.some((b) => !(b.summary || "").trim());
 
         const colOptions = [
@@ -2205,11 +2274,7 @@
               <button class="secondary" id="btn-scan-photo" type="button">Scan from Photo</button>
               <button class="secondary" id="btn-toggle-manual-book" type="button">${showManualBookBox ? "Hide Manual Entry" : "Add Manually"}</button>
               <button class="secondary small" id="btn-capitalize-titles" type="button">Capitalize Titles</button>
-              ${
-                hasPlaceholderAuthors
-                  ? `<button class="secondary small" id="btn-resolve-authors" type="button">Resolve Authors</button>`
-                  : ""
-              }
+              <button class="secondary small" id="btn-resolve-authors" type="button">Resolve Authors</button>
               ${
                 hasMissingSummaries
                   ? `<button class="secondary small" id="btn-fetch-summaries" type="button">Fetch Summaries</button>`
@@ -2466,10 +2531,9 @@
       if (activeMedia === "books") {
         if (selectedAuthorFilter) {
           const targetAuthor = selectedAuthorFilter.toLowerCase();
-          items = items.filter((item) => {
-            const label = normalizeAuthorName(item.authors).toLowerCase();
-            return label === targetAuthor || label.split(",").map((p) => p.trim()).includes(targetAuthor);
-          });
+          items = items.filter((item) =>
+            splitAuthorsForIndex(item.authors).some((a) => a.toLowerCase() === targetAuthor)
+          );
         } else if (authorSearchQuery.trim()) {
           const aq = authorSearchQuery.trim().toLowerCase();
           items = items.filter((item) =>
